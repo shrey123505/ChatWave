@@ -16,7 +16,6 @@ export default function CreateStoryModal({ onClose }: CreateStoryModalProps) {
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Compress and load image via Canvas
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -61,7 +60,6 @@ export default function CreateStoryModal({ onClose }: CreateStoryModalProps) {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  // Submit Story to Firestore
   const handleShareStory = async () => {
     if (!user || !selectedImage || uploading) return;
 
@@ -70,7 +68,7 @@ export default function CreateStoryModal({ onClose }: CreateStoryModalProps) {
 
     try {
       const now = Date.now();
-      const expiresAt = now + 24 * 60 * 60 * 1000; // 24 hours from now
+      const expiresAt = now + 24 * 60 * 60 * 1000;
 
       await addDoc(collection(db, 'stories'), {
         userId: user.uid,
@@ -81,13 +79,13 @@ export default function CreateStoryModal({ onClose }: CreateStoryModalProps) {
         caption: caption.trim(),
         createdAt: new Date().toISOString(),
         expiresAt,
-        viewers: []
+        viewers: [],
       });
 
       toast.success('Story shared!', { id: toastId });
       onClose();
     } catch (err: any) {
-      console.error("Failed to share story:", err);
+      console.error('Failed to share story:', err);
       toast.error('Failed to share story: ' + err.message, { id: toastId });
     } finally {
       setUploading(false);
@@ -95,58 +93,66 @@ export default function CreateStoryModal({ onClose }: CreateStoryModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-      <div className="glass-panel w-full max-w-md rounded-2xl overflow-hidden flex flex-col border border-white/10 bg-surface/95 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-        
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+      <div className="aurora-panel w-full max-w-md rounded-3xl overflow-hidden flex flex-col relative animate-aurora-in">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-white/10 bg-black/20">
-          <h3 className="font-semibold text-lg text-text">Create Story</h3>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+          <div>
+            <h3 className="font-display font-bold text-base text-text">Create Story</h3>
+            <p className="text-xs text-text-secondary">Visible to your followers for 24 hours</p>
+          </div>
           <button
+            type="button"
             onClick={onClose}
             disabled={uploading}
-            className="p-1.5 rounded-full hover:bg-white/10 text-text-secondary hover:text-white transition-colors"
+            aria-label="Close create story dialog"
+            className="min-h-[36px] min-w-[36px] rounded-xl hover:bg-white/[0.08] text-text-secondary hover:text-text flex items-center justify-center transition-colors"
           >
-            <X size={20} />
+            <X size={19} />
           </button>
         </div>
 
         {/* Story Content Area */}
         <div className="p-5 flex flex-col items-center">
           {selectedImage ? (
-            <div className="relative w-full aspect-[9/16] max-h-[440px] rounded-xl overflow-hidden bg-black flex items-center justify-center shadow-lg border border-white/10">
-              <img 
-                src={selectedImage} 
-                alt="Story Preview" 
+            <div className="relative w-full aspect-[9/16] max-h-[420px] rounded-2xl overflow-hidden bg-background flex items-center justify-center border border-white/[0.1]">
+              <img
+                src={selectedImage}
+                alt="Story preview"
                 className="w-full h-full object-contain"
               />
-              {/* Caption Overlay Preview */}
               {caption.trim() && (
-                <div className="absolute bottom-4 left-4 right-4 bg-black/60 backdrop-blur-md text-white text-sm px-3.5 py-2 rounded-xl text-center border border-white/10 shadow-lg">
+                <div className="absolute bottom-4 left-4 right-4 bg-black/65 backdrop-blur-md text-white text-sm px-4 py-2.5 rounded-xl text-center border border-white/10">
                   {caption}
                 </div>
               )}
-              {/* Change Image Button */}
               <button
+                type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploading}
-                className="absolute top-3 right-3 bg-black/60 hover:bg-black/80 backdrop-blur-md text-white text-xs px-2.5 py-1.5 rounded-lg border border-white/20 transition-colors"
+                className="absolute top-3 right-3 bg-black/65 hover:bg-black/85 backdrop-blur-md text-white text-xs font-display font-semibold px-3 py-1.5 rounded-xl border border-white/15 transition-colors"
               >
                 Change Photo
               </button>
             </div>
           ) : (
-            <div 
+            <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="w-full aspect-[9/16] max-h-[380px] rounded-xl border-2 border-dashed border-white/20 hover:border-primary/60 flex flex-col items-center justify-center gap-3 cursor-pointer bg-white/[0.02] hover:bg-white/[0.05] transition-all"
+              className="w-full aspect-[9/16] max-h-[360px] rounded-2xl border border-dashed border-white/20 hover:border-primary/70 flex flex-col items-center justify-center gap-3 bg-surface/50 hover:bg-surface/80 transition-all"
             >
-              <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                <ImageIcon size={32} />
+              <div className="w-14 h-14 rounded-2xl bg-primary/15 border border-primary/25 flex items-center justify-center text-accent">
+                <ImageIcon size={28} />
               </div>
-              <div className="text-center">
-                <p className="font-medium text-text text-sm">Select a photo for your story</p>
-                <p className="text-xs text-text-secondary mt-1">Photos will disappear after 24 hours</p>
+              <div className="text-center px-4">
+                <p className="font-display font-semibold text-text text-sm">
+                  Choose a photo for your story
+                </p>
+                <p className="text-xs text-text-secondary mt-1">
+                  Automatically expires after 24 hours
+                </p>
               </div>
-            </div>
+            </button>
           )}
 
           <input
@@ -157,32 +163,32 @@ export default function CreateStoryModal({ onClose }: CreateStoryModalProps) {
             className="hidden"
           />
 
-          {/* Caption Input */}
           {selectedImage && (
-            <div className="w-full mt-4">
+            <div className="w-full mt-4 space-y-1.5">
               <input
                 type="text"
                 value={caption}
                 onChange={(e) => setCaption(e.target.value.slice(0, 120))}
                 placeholder="Add a caption... (optional)"
+                aria-label="Story caption"
                 maxLength={120}
-                className="w-full bg-black/30 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-text placeholder-text-secondary focus:outline-none focus:border-primary transition-colors"
+                className="aurora-input w-full rounded-xl px-4 py-2.5 text-sm"
               />
-              <div className="flex justify-between items-center text-[11px] text-text-secondary mt-1 px-1">
-                <span>Disappears in 24 hours</span>
-                <span>{caption.length}/120</span>
+              <div className="flex justify-between items-center text-[11px] text-text-secondary px-1">
+                <span>Disappears in 24h</span>
+                <span className="font-mono tabular-nums">{caption.length}/120</span>
               </div>
             </div>
           )}
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-white/10 bg-black/20 flex gap-3 justify-end">
+        <div className="px-5 py-4 border-t border-white/[0.08] flex gap-2.5 justify-end bg-background/40">
           <button
             type="button"
             onClick={onClose}
             disabled={uploading}
-            className="px-4 py-2 text-sm rounded-xl hover:bg-white/10 text-text-secondary transition-colors"
+            className="min-h-[42px] px-4 py-2 text-xs font-display font-semibold rounded-xl hover:bg-white/[0.07] text-text-secondary hover:text-text transition-colors"
           >
             Cancel
           </button>
@@ -190,22 +196,21 @@ export default function CreateStoryModal({ onClose }: CreateStoryModalProps) {
             type="button"
             onClick={handleShareStory}
             disabled={!selectedImage || uploading}
-            className="px-5 py-2 text-sm rounded-xl bg-primary text-white font-medium hover:bg-primary/90 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2 shadow-lg shadow-primary/20"
+            className="aurora-btn-primary min-h-[42px] px-5 py-2 text-xs rounded-xl inline-flex items-center gap-2"
           >
             {uploading ? (
               <>
-                <Loader2 size={16} className="animate-spin" />
-                Sharing...
+                <Loader2 size={15} className="animate-spin" />
+                <span>Sharing...</span>
               </>
             ) : (
               <>
-                <Send size={15} />
-                Share to Story
+                <Send size={14} />
+                <span>Share Story</span>
               </>
             )}
           </button>
         </div>
-
       </div>
     </div>
   );

@@ -1,26 +1,28 @@
 import { useState, useEffect, useRef } from 'react';
-import { 
-  collection, 
-  query, 
-  getDocs, 
-  limit, 
+import {
+  collection,
+  query,
+  getDocs,
+  limit,
   onSnapshot,
   doc,
-  getDoc
+  getDoc,
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
-import { 
-  Search, 
-  User as UserIcon, 
-  Sparkles, 
-  Lock, 
-  MessageSquare, 
-  Camera, 
-  Mic, 
+import {
+  Search,
+  Lock,
+  MessageSquare,
+  Camera,
+  Mic,
   ScanLine,
-  UserPlus
+  UserPlus,
+  X,
+  Compass,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
+import { formatRelativeTime } from '../../utils/chatHelpers';
+import UserAvatar from '../ui/UserAvatar';
 
 export interface ConversationItem {
   peerUid: string;
@@ -35,18 +37,20 @@ export interface ConversationItem {
   isOnline?: boolean;
 }
 
-export default function Sidebar({ 
+export default function Sidebar({
   onSelectUser,
   onSelectChat,
   onOpenScanner,
   activeChatUid,
-  mode = 'chats'
-}: { 
+  mode = 'chats',
+  onUnreadCountChange,
+}: {
   onSelectUser: (user: any) => void;
   onSelectChat?: (user: any) => void;
   onOpenScanner?: () => void;
   activeChatUid?: string | null;
   mode?: 'all' | 'chats' | 'search';
+  onUnreadCountChange?: (count: number) => void;
 }) {
   const { user } = useAuthStore();
   const [searchQuery, setSearchQuery] = useState('');
@@ -64,24 +68,29 @@ export default function Sidebar({
     setLoading(true);
 
     const convCol = collection(db, 'users', user.uid, 'conversations');
-    const unsub = onSnapshot(convCol, (snap) => {
-      const list: ConversationItem[] = snap.docs.map((d) => ({
-        peerUid: d.id,
-        ...d.data()
-      })) as ConversationItem[];
+    const unsub = onSnapshot(
+      convCol,
+      (snap) => {
+        const list: ConversationItem[] = snap.docs.map((d) => ({
+          peerUid: d.id,
+          ...d.data(),
+        })) as ConversationItem[];
 
-      list.sort((a, b) => (b.lastMessageTime || 0) - (a.lastMessageTime || 0));
-      setConversations(list);
-      setLoading(false);
-    }, (err) => {
-      console.warn("Conversations listener error:", err);
-      setLoading(false);
-    });
+        list.sort((a, b) => (b.lastMessageTime || 0) - (a.lastMessageTime || 0));
+        setConversations(list);
+        onUnreadCountChange?.(list.filter((c) => c.unread).length);
+        setLoading(false);
+      },
+      (err) => {
+        console.warn('Conversations listener error:', err);
+        setLoading(false);
+      },
+    );
 
     return () => unsub();
-  }, [user?.uid]);
+  }, [user?.uid, onUnreadCountChange]);
 
-  // 2. Fetch Followed Users (To show contacts who haven't been messaged yet)
+  // 2. Fetch Followed Users (Contacts who haven't been messaged yet)
   useEffect(() => {
     if (!user?.uid) return;
 
@@ -100,7 +109,9 @@ export default function Sidebar({
           if (userDoc.exists()) {
             usersData.push({ uid: userDoc.id, ...userDoc.data() });
           }
-        } catch {}
+        } catch {
+          // Ignore individual read error
+        }
       }
       setFollowingUsers(usersData);
     });
@@ -131,7 +142,7 @@ export default function Sidebar({
           });
         setSearchResults(matches);
       } catch (e) {
-        console.error("User search failed:", e);
+        console.error('User search failed:', e);
       } finally {
         setSearching(false);
       }
@@ -139,21 +150,6 @@ export default function Sidebar({
 
     return () => clearTimeout(timer);
   }, [searchQuery, user?.uid]);
-
-  const formatRelativeTime = (ts?: number) => {
-    if (!ts) return '';
-    const now = Date.now();
-    const diffSec = Math.floor((now - ts) / 1000);
-    if (diffSec < 60) return 'Just now';
-    const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return `${diffMin}m`;
-    const diffHour = Math.floor(diffMin / 60);
-    if (diffHour < 24) return `${diffHour}h`;
-    const diffDay = Math.floor(diffHour / 24);
-    if (diffDay === 1) return 'Yesterday';
-    if (diffDay < 7) return `${diffDay}d`;
-    return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
-  };
 
   const handleOpenUser = (targetUser: any) => {
     if (onSelectChat) {
@@ -173,226 +169,281 @@ export default function Sidebar({
   });
 
   const unreadCount = conversations.filter((c) => c.unread).length;
+  const onlineCount = conversations.filter((c) => c.isOnline).length;
 
   return (
-    <div className="flex flex-col h-full bg-surface/25">
-      {/* Top Search Bar & Quick Filter Pills */}
-      <div className="p-3 border-b border-white/[0.08] bg-black/20 space-y-2.5">
+    <div className="flex flex-col h-full bg-transparent">
+      {/* Search Bar & Interactive Filter Bar */}
+      <div className="px-3.5 pt-3 pb-2.5 space-y-2.5 flex-shrink-0">
         <div className="relative">
-          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-white/60">
-            <Search size={16} />
+          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
+            <Search size={15} />
           </div>
-          <input 
+          <input
             ref={searchInputRef}
-            type="text" 
-            placeholder="Search by name or @username..."
+            type="text"
+            aria-label={isSearchMode ? 'Search people by name or username' : 'Search chats or people'}
+            placeholder={isSearchMode ? 'Search people by @username or name...' : 'Search chats or @username...'}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             autoFocus={isSearchMode}
-            className="w-full pl-10 pr-8 py-2 bg-white/[0.07] border border-white/15 rounded-xl focus:outline-none focus:border-primary text-white placeholder:text-white/45 transition-colors text-xs sm:text-sm shadow-inner"
+            className="aurora-input w-full min-h-[40px] pl-10 pr-9 py-2 rounded-xl text-sm"
           />
           {searchQuery && (
-            <button 
+            <button
+              type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute inset-y-0 right-0 pr-3 flex items-center text-white/50 hover:text-white text-lg font-bold"
+              aria-label="Clear search"
+              className="absolute inset-y-0 right-0 px-3 flex items-center text-text-secondary hover:text-text transition-colors"
             >
-              ×
+              <X size={15} />
             </button>
           )}
         </div>
 
-        {/* Filter Pills (Only on Chats View when not searching) */}
+        {/* Interactive Filter Tabs (All / Unread / Online) */}
         {!hasSearch && !isSearchMode && conversations.length > 0 && (
-          <div className="flex items-center gap-1.5">
+          <div
+            role="tablist"
+            aria-label="Filter conversations"
+            className="flex items-center gap-1.5"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={filterType === 'all'}
               onClick={() => setFilterType('all')}
-              className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
                 filterType === 'all'
-                  ? 'bg-primary text-white shadow-sm'
-                  : 'bg-white/5 hover:bg-white/10 text-text-secondary hover:text-text'
+                  ? 'aurora-gradient-bg text-white shadow-aurora-sm'
+                  : 'bg-white/[0.04] hover:bg-white/[0.08] text-text-secondary hover:text-text'
               }`}
             >
-              All ({conversations.length})
+              All
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={filterType === 'unread'}
               onClick={() => setFilterType('unread')}
-              className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all flex items-center gap-1 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all duration-150 flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 filterType === 'unread'
-                  ? 'bg-primary text-white shadow-sm'
-                  : 'bg-white/5 hover:bg-white/10 text-text-secondary hover:text-text'
+                  ? 'aurora-gradient-bg text-white shadow-aurora-sm'
+                  : 'bg-white/[0.04] hover:bg-white/[0.08] text-text-secondary hover:text-text'
               }`}
             >
               <span>Unread</span>
               {unreadCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-bold">
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums leading-none font-bold ${
+                    filterType === 'unread'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-primary/25 text-text'
+                  }`}
+                >
                   {unreadCount}
                 </span>
               )}
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={filterType === 'online'}
               onClick={() => setFilterType('online')}
-              className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all flex items-center gap-1 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all duration-150 flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 filterType === 'online'
-                  ? 'bg-emerald-500 text-white shadow-sm'
-                  : 'bg-white/5 hover:bg-white/10 text-text-secondary hover:text-text'
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
+                  : 'bg-white/[0.04] hover:bg-white/[0.08] text-text-secondary hover:text-text border border-transparent'
               }`}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
               <span>Online</span>
+              {onlineCount > 0 && (
+                <span className="font-mono tabular-nums text-[10px] opacity-80">
+                  {onlineCount}
+                </span>
+              )}
             </button>
           </div>
         )}
       </div>
-      
-      {/* Body Area */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-1">
-        {/* CASE 1: USER IS CURRENTLY SEARCHING */}
+
+      {/* Scrollable Workspace List */}
+      <div className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-1">
+        {/* CASE 1: ACTIVE SEARCH RESULTS */}
         {hasSearch ? (
-          <div>
-            <div className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-text-secondary flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-primary">
-                <Sparkles size={14} /> Global Directory
-              </span>
-              <span className="text-[10px] text-text-secondary/70">
+          <div className="space-y-1">
+            <div className="px-2 py-1.5 flex items-center justify-between text-xs text-text-secondary">
+              <span className="font-display font-semibold text-text">Directory Results</span>
+              <span className="font-mono tabular-nums text-[11px]">
                 {searchResults.length} found
               </span>
             </div>
 
             {searching ? (
-              <div className="text-center p-8 text-text-secondary text-sm flex flex-col items-center gap-2">
-                <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-b-2 border-primary"></div>
-                Searching users...
+              <div className="space-y-2 px-1 py-2">
+                {[0, 1, 2].map((idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.03] animate-pulse"
+                  >
+                    <div className="w-11 h-11 rounded-full bg-white/[0.08] shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3.5 w-28 rounded bg-white/[0.08]" />
+                      <div className="h-2.5 w-20 rounded bg-white/[0.05]" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : searchResults.length === 0 ? (
-              <div className="text-center p-8 text-text-secondary text-sm space-y-2">
-                <UserPlus size={36} className="mx-auto opacity-40 text-primary" />
-                <p className="font-semibold text-text">No user found</p>
-                <p className="text-xs opacity-70">
-                  No account matching "@{searchQuery.trim().replace(/^@/, '')}". Double-check spelling.
+              <div className="text-center px-6 py-10 text-text-secondary space-y-2">
+                <div className="w-12 h-12 rounded-2xl bg-surface border border-white/[0.08] flex items-center justify-center mx-auto text-primary">
+                  <UserPlus size={22} />
+                </div>
+                <p className="font-display font-semibold text-sm text-text">No user found</p>
+                <p className="text-xs leading-relaxed">
+                  No account matching &ldquo;@{searchQuery.trim().replace(/^@/, '')}&rdquo;. Check spelling or scan their QR code.
                 </p>
               </div>
             ) : (
               searchResults.map((u) => (
-                <button 
+                <button
                   key={u.uid}
+                  type="button"
                   onClick={() => handleOpenUser(u)}
-                  className="w-full flex items-center gap-3 p-3 hover:bg-white/10 active:bg-white/15 rounded-2xl transition-all text-left group"
+                  className="w-full min-h-[64px] flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] active:bg-white/[0.09] transition-all duration-150 text-left group"
                 >
-                  <div className="relative flex-shrink-0">
-                    <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center overflow-hidden border border-white/15">
-                      {u.photoURL ? (
-                        <img src={u.photoURL} alt={u.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <UserIcon size={24} className="text-primary group-hover:scale-110 transition-transform" />
-                      )}
-                    </div>
-                    {u.isOnline && (
-                      <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-400 border-2 border-surface" />
-                    )}
-                  </div>
+                  <UserAvatar src={u.photoURL} name={u.name} size="md" isOnline={u.isOnline} />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <h4 className="font-semibold text-text truncate group-hover:text-primary transition-colors text-sm">
+                      <span className="font-display font-semibold text-sm text-text truncate group-hover:text-primary transition-colors">
                         {u.name || 'User'}
-                      </h4>
+                      </span>
                       {u.isPrivate && (
-                        <span className="p-0.5 rounded bg-primary/10 border border-primary/20 text-primary" title="Private Account">
-                          <Lock size={11} />
-                        </span>
+                        <Lock size={12} className="text-text-secondary shrink-0" aria-label="Private account" />
                       )}
                     </div>
                     <p className="text-xs text-text-secondary truncate">
                       @{u.username || 'unknown'}
                     </p>
                   </div>
-                  <span className="text-xs px-3 py-1 rounded-xl bg-primary/20 text-primary font-semibold group-hover:bg-primary group-hover:text-white transition-all flex-shrink-0">
-                    Message
+                  <span className="text-xs px-3 py-1.5 rounded-xl bg-primary/15 text-primary font-display font-semibold group-hover:bg-primary group-hover:text-white transition-all shrink-0">
+                    Chat
                   </span>
                 </button>
               ))
             )}
           </div>
         ) : isSearchMode ? (
-          /* CASE 2: SEARCH TAB ON MOBILE WITHOUT QUERY */
-          <div className="flex flex-col items-center justify-center p-8 text-center text-text-secondary space-y-4 my-6">
-            <div className="w-16 h-16 rounded-3xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary shadow-xl">
-              <Search size={28} />
+          /* CASE 2: EXPLORE / DISCOVERY VIEW */
+          <div className="flex flex-col items-center justify-center px-5 py-10 text-center space-y-5">
+            <div className="w-14 h-14 rounded-2xl bg-surface border border-white/[0.09] flex items-center justify-center text-accent shadow-aurora-sm">
+              <Compass size={26} />
             </div>
-            <div>
-              <h3 className="font-bold text-text text-base">Discover People on ChatWave</h3>
-              <p className="text-xs text-text-secondary mt-1 max-w-xs leading-relaxed">
-                Search by <span className="text-primary font-medium">@username</span> or full name above to start an instant chat or video call.
+            <div className="space-y-1.5 max-w-xs">
+              <h3 className="font-display font-bold text-text text-base">
+                Explore ChatWave
+              </h3>
+              <p className="text-xs text-text-secondary leading-relaxed">
+                Search by <span className="text-text font-medium">@username</span> or full name above to start messaging or calling immediately.
               </p>
             </div>
             {onOpenScanner && (
               <button
+                type="button"
                 onClick={onOpenScanner}
-                className="mt-2 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold transition-all shadow-md active:scale-95"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-surface hover:bg-surface-elevated border border-white/[0.1] text-text text-xs font-display font-semibold transition-all active:scale-[0.98] inline-flex items-center gap-2"
               >
-                <ScanLine size={15} className="text-primary" />
-                <span>Scan Friend's QR Code</span>
+                <ScanLine size={15} className="text-accent" />
+                <span>Scan Friend&apos;s QR Code</span>
               </button>
+            )}
+
+            {followingUsers.length > 0 && (
+              <div className="w-full pt-5 mt-2 border-t border-white/[0.07] text-left space-y-2">
+                <p className="px-1 text-xs font-display font-semibold text-text-secondary">
+                  People you follow
+                </p>
+                <div className="space-y-1">
+                  {followingUsers.map((fu) => (
+                    <button
+                      key={fu.uid}
+                      type="button"
+                      onClick={() => handleOpenUser(fu)}
+                      className="w-full min-h-[56px] flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-white/[0.06] transition-colors text-left"
+                    >
+                      <UserAvatar src={fu.photoURL} name={fu.name} size="sm" isOnline={fu.isOnline} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-display font-semibold text-text truncate">{fu.name}</p>
+                        <p className="text-xs text-text-secondary truncate">@{fu.username}</p>
+                      </div>
+                      <span className="text-xs font-display font-semibold text-primary">Message</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
         ) : (
-          /* CASE 3: CHATS LIST */
-          <div>
-            <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary flex items-center justify-between">
-              <span className="flex items-center gap-1.5">
-                <MessageSquare size={13} className="text-primary" /> Direct Messages
-              </span>
-              {filteredConversations.length > 0 && (
-                <span className="text-[10px] text-text-secondary/70 font-mono">
-                  {filteredConversations.length}
-                </span>
-              )}
-            </div>
-
+          /* CASE 3: DIRECT MESSAGES LIST */
+          <div className="space-y-1">
             {loading ? (
-              <div className="text-center p-8 text-text-secondary text-sm flex flex-col items-center gap-2">
-                <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-b-2 border-primary"></div>
-                Loading chats...
+              <div className="space-y-1.5 px-1 py-1">
+                {[0, 1, 2, 3, 4].map((idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.025] animate-pulse"
+                  >
+                    <div className="w-11 h-11 rounded-full bg-white/[0.08] shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="flex justify-between">
+                        <div className="h-3.5 w-28 rounded bg-white/[0.08]" />
+                        <div className="h-2.5 w-10 rounded bg-white/[0.06]" />
+                      </div>
+                      <div className="h-3 w-40 rounded bg-white/[0.05]" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : filteredConversations.length === 0 ? (
-              <div className="p-6 my-3 mx-2 rounded-2xl bg-surface/50 border border-white/10 backdrop-blur-md text-center space-y-3 shadow-xl">
-                <div className="w-14 h-14 rounded-2xl bg-primary/15 border border-primary/30 text-primary flex items-center justify-center mx-auto shadow-inner">
-                  <MessageSquare size={26} />
+              <div className="p-6 my-2 mx-1 rounded-2xl bg-surface/65 border border-white/[0.07] text-center space-y-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-primary/15 border border-primary/25 text-primary flex items-center justify-center mx-auto">
+                  <MessageSquare size={22} />
                 </div>
-                <div>
-                  <h4 className="font-bold text-text text-sm sm:text-base">
-                    {filterType !== 'all' ? `No ${filterType} chats` : 'No conversations yet'}
+                <div className="space-y-1">
+                  <h4 className="font-display font-bold text-text text-sm">
+                    {filterType !== 'all' ? `No ${filterType} conversations` : 'No conversations yet'}
                   </h4>
-                  <p className="text-xs text-text-secondary mt-1 leading-relaxed">
+                  <p className="text-xs text-text-secondary leading-relaxed">
                     {filterType !== 'all'
-                      ? 'Switch back to All to view your conversation history.'
-                      : 'Search for friends by their @username or scan their QR code to start a private conversation.'}
+                      ? 'Switch back to All to see your full conversation list.'
+                      : 'Search by @username or scan a QR code to start your first conversation.'}
                   </p>
                 </div>
                 {filterType !== 'all' ? (
                   <button
+                    type="button"
                     onClick={() => setFilterType('all')}
-                    className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold"
+                    className="aurora-btn-primary px-4 py-2 rounded-xl text-xs"
                   >
                     Show All Chats
                   </button>
                 ) : (
-                  <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
+                  <div className="pt-1 flex flex-col sm:flex-row items-center justify-center gap-2">
                     <button
+                      type="button"
                       onClick={() => searchInputRef.current?.focus()}
-                      className="w-full sm:w-auto px-4 py-2 rounded-xl bg-gradient-to-r from-primary to-secondary text-white text-xs font-semibold transition-all shadow active:scale-95 flex items-center justify-center gap-1.5"
+                      className="aurora-btn-primary w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-xl text-xs inline-flex items-center justify-center gap-1.5"
                     >
                       <Search size={14} />
                       <span>Find People</span>
                     </button>
                     {onOpenScanner && (
                       <button
+                        type="button"
                         onClick={onOpenScanner}
-                        className="w-full sm:w-auto px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-medium transition-all active:scale-95 flex items-center justify-center gap-1.5"
+                        className="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.09] text-text text-xs font-display font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
                       >
-                        <ScanLine size={14} className="text-primary" />
+                        <ScanLine size={14} className="text-accent" />
                         <span>Scan QR</span>
                       </button>
                     )}
@@ -400,31 +451,24 @@ export default function Sidebar({
                 )}
 
                 {followingUsers.length > 0 && filterType === 'all' && (
-                  <div className="pt-4 border-t border-white/10 text-left">
-                    <p className="text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-2">
-                      Contacts You Follow
+                  <div className="pt-4 border-t border-white/[0.07] text-left space-y-1.5">
+                    <p className="text-xs font-display font-semibold text-text-secondary">
+                      Contacts you follow
                     </p>
                     <div className="space-y-1">
                       {followingUsers.map((fu) => (
                         <button
                           key={fu.uid}
+                          type="button"
                           onClick={() => handleOpenUser(fu)}
-                          className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-white/10 transition-colors text-left"
+                          className="w-full min-h-[48px] flex items-center gap-2.5 p-2 rounded-xl hover:bg-white/[0.06] transition-colors text-left"
                         >
-                          <div className="w-8 h-8 rounded-full bg-primary/20 overflow-hidden border border-white/10 flex-shrink-0 flex items-center justify-center">
-                            {fu.photoURL ? (
-                              <img src={fu.photoURL} alt={fu.name} className="w-full h-full object-cover" />
-                            ) : (
-                              <UserIcon size={16} className="text-primary" />
-                            )}
-                          </div>
+                          <UserAvatar src={fu.photoURL} name={fu.name} size="xs" isOnline={fu.isOnline} />
                           <div className="flex-1 min-w-0">
-                            <p className="text-xs font-bold text-text truncate">{fu.name}</p>
-                            <p className="text-[10px] text-text-secondary truncate">@{fu.username}</p>
+                            <p className="text-xs font-display font-semibold text-text truncate">{fu.name}</p>
+                            <p className="text-[11px] text-text-secondary truncate">@{fu.username}</p>
                           </div>
-                          <span className="text-[11px] px-2 py-0.5 rounded bg-primary/20 text-primary font-medium">
-                            Chat
-                          </span>
+                          <span className="text-xs font-semibold text-primary">Chat</span>
                         </button>
                       ))}
                     </div>
@@ -432,7 +476,6 @@ export default function Sidebar({
                 )}
               </div>
             ) : (
-              /* CONVERSATION LIST */
               <div className="space-y-1">
                 {filteredConversations.map((conv) => {
                   const isActive = activeChatUid === conv.peerUid;
@@ -441,65 +484,74 @@ export default function Sidebar({
                     name: conv.peerName,
                     username: conv.peerUsername,
                     photoURL: conv.peerPhotoURL,
-                    isPrivate: conv.isPrivate
+                    isPrivate: conv.isPrivate,
                   };
 
                   return (
-                    <button 
+                    <button
                       key={conv.peerUid}
+                      type="button"
                       onClick={() => handleOpenUser(targetUser)}
-                      className={`w-full flex items-center gap-3 p-3 rounded-2xl transition-all text-left group border ${
+                      className={`w-full min-h-[66px] flex items-center gap-3 px-3 py-2.5 rounded-2xl transition-all duration-150 text-left group border ${
                         isActive
-                          ? 'bg-primary/15 border-primary/35 shadow-md'
-                          : 'hover:bg-white/[0.08] active:bg-white/15 border-transparent hover:border-white/5'
+                          ? 'bg-surface-elevated/95 border-primary/35 shadow-aurora-sm'
+                          : 'hover:bg-white/[0.05] active:bg-white/[0.08] border-transparent'
                       }`}
                     >
-                      {/* Avatar */}
-                      <div className="relative flex-shrink-0">
-                        <div className={`w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center overflow-hidden border transition-transform group-hover:scale-105 ${
-                          isActive ? 'border-primary' : 'border-white/15'
-                        }`}>
-                          {conv.peerPhotoURL ? (
-                            <img src={conv.peerPhotoURL} alt={conv.peerName} className="w-full h-full object-cover" />
-                          ) : (
-                            <UserIcon size={24} className="text-primary" />
-                          )}
-                        </div>
-                        {conv.isOnline && (
-                          <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-400 border-2 border-surface" />
-                        )}
-                      </div>
+                      <UserAvatar
+                        src={conv.peerPhotoURL}
+                        name={conv.peerName}
+                        size="md"
+                        isOnline={conv.isOnline}
+                        ring={isActive ? 'primary' : 'subtle'}
+                      />
 
-                      {/* Info & Last Message Snippet */}
                       <div className="flex-1 min-w-0">
-                        <div className="flex justify-between items-baseline gap-1">
+                        <div className="flex justify-between items-baseline gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <h4 className={`font-semibold truncate transition-colors text-sm ${
-                              isActive ? 'text-primary font-bold' : 'text-text group-hover:text-primary'
-                            }`}>
+                            <span
+                              className={`font-display font-semibold truncate text-sm transition-colors ${
+                                isActive ? 'text-text' : 'text-text group-hover:text-white'
+                              }`}
+                            >
                               {conv.peerName || 'User'}
-                            </h4>
+                            </span>
                             {conv.isPrivate && (
-                              <span className="p-0.5 rounded bg-primary/10 border border-primary/20 text-primary flex-shrink-0" title="Private Account">
-                                <Lock size={10} />
-                              </span>
+                              <Lock
+                                size={11}
+                                className="text-text-secondary shrink-0"
+                                aria-label="Private account"
+                              />
                             )}
                           </div>
-                          <span className="text-[10px] text-text-secondary font-mono flex-shrink-0">
+                          <span
+                            className={`text-[11px] font-mono tabular-nums shrink-0 ${
+                              conv.unread ? 'text-accent font-semibold' : 'text-text-secondary'
+                            }`}
+                          >
                             {formatRelativeTime(conv.lastMessageTime)}
                           </span>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 mt-0.5">
-                          <p className={`text-xs truncate flex items-center gap-1.5 ${
-                            conv.unread ? 'text-white font-bold' : 'text-text-secondary'
-                          }`}>
-                            {conv.lastMessageType === 'image' && <Camera size={13} className="text-primary flex-shrink-0" />}
-                            {conv.lastMessageType === 'audio' && <Mic size={13} className="text-primary flex-shrink-0" />}
-                            <span className="truncate">{conv.lastMessage || 'Say hello! 👋'}</span>
+                        <div className="flex items-center justify-between gap-2 mt-1">
+                          <p
+                            className={`text-xs truncate flex items-center gap-1.5 ${
+                              conv.unread ? 'text-text font-medium' : 'text-text-secondary'
+                            }`}
+                          >
+                            {conv.lastMessageType === 'image' && (
+                              <Camera size={13} className="text-accent shrink-0" />
+                            )}
+                            {conv.lastMessageType === 'audio' && (
+                              <Mic size={13} className="text-primary shrink-0" />
+                            )}
+                            <span className="truncate">{conv.lastMessage || 'Start chatting'}</span>
                           </p>
                           {conv.unread && (
-                            <span className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse flex-shrink-0 shadow-sm" />
+                            <span
+                              aria-label="Unread message"
+                              className="w-2.5 h-2.5 rounded-full aurora-gradient-bg shrink-0 shadow-aurora-sm"
+                            />
                           )}
                         </div>
                       </div>

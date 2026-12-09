@@ -31,7 +31,7 @@ export default function ReportUserModal({
     if (!user || !targetUser) return;
 
     setSubmitting(true);
-    const toastId = toast.loading("Submitting report...");
+    const toastId = toast.loading('Submitting report...');
 
     try {
       await addDoc(collection(db, 'reports'), {
@@ -45,51 +45,62 @@ export default function ReportUserModal({
         createdAt: serverTimestamp()
       });
 
-      toast.success("Thank you. The report has been received.", { id: toastId });
+      toast.success('Thank you. The report has been received.', { id: toastId });
       onClose();
     } catch (err: any) {
-      console.error("Report submission failed:", err);
-      toast.error("Failed to submit report: " + err.message, { id: toastId });
+      console.error('Report submission failed:', err);
+      toast.error('Failed to submit report: ' + err.message, { id: toastId });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="glass-panel w-full max-w-md rounded-2xl overflow-hidden flex flex-col relative text-text border border-white/20 bg-surface/90 shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Report @${targetUser?.username || 'User'}`}
+      className="fixed inset-0 z-[75] bg-[#050814]/85 backdrop-blur-lg flex items-center justify-center p-4"
+    >
+      <div className="aurora-panel w-full max-w-md rounded-3xl overflow-hidden flex flex-col relative text-text animate-aurora-scale-in">
         {/* Header */}
-        <div className="p-4 border-b border-white/10 flex justify-between items-center bg-black/20">
-          <h2 className="text-lg font-bold flex items-center gap-2 text-amber-400">
-            <AlertTriangle size={20} />
-            Report @{targetUser?.username || 'User'}
-          </h2>
-          <button 
-            onClick={onClose} 
-            className="p-2 rounded-full hover:bg-white/10 text-white transition-colors"
+        <div className="px-5 py-4 border-b border-white/[0.08] flex justify-between items-center bg-background-secondary/70">
+          <div className="flex items-center gap-2.5 text-amber-400">
+            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center">
+              <AlertTriangle size={16} />
+            </div>
+            <h2 className="font-display text-base font-bold text-text">
+              Report @{targetUser?.username || 'User'}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close report dialog"
+            className="w-9 h-9 rounded-xl hover:bg-white/[0.08] text-text-secondary hover:text-text flex items-center justify-center transition-colors"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <p className="text-xs text-text-secondary">
-            Your report is confidential. Help us keep ChatWave safe and respectful.
+          <p className="text-xs text-text-secondary leading-relaxed">
+            Your report is confidential and helps keep ChatWave safe and respectful.
           </p>
 
-          <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-2 uppercase tracking-wider">
+          <fieldset>
+            <legend className="block text-xs font-semibold text-text-secondary mb-2">
               Reason for reporting
-            </label>
+            </legend>
             <div className="space-y-1.5">
               {REPORT_REASONS.map((reason) => (
-                <label 
+                <label
                   key={reason}
                   className={`flex items-center gap-3 p-2.5 rounded-xl border cursor-pointer transition-colors text-sm ${
-                    selectedReason === reason 
-                      ? 'border-primary bg-primary/10 text-text font-medium' 
-                      : 'border-white/10 hover:border-white/20 text-text-secondary'
+                    selectedReason === reason
+                      ? 'border-primary/60 bg-primary/12 text-text font-medium'
+                      : 'border-white/[0.08] bg-surface/50 hover:border-white/20 text-text-secondary'
                   }`}
                 >
                   <input
@@ -104,28 +115,32 @@ export default function ReportUserModal({
                 </label>
               ))}
             </div>
-          </div>
+          </fieldset>
 
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1.5 uppercase tracking-wider">
+            <label
+              htmlFor="report-details"
+              className="block text-xs font-semibold text-text-secondary mb-1.5"
+            >
               Additional details (Optional)
             </label>
             <textarea
+              id="report-details"
               value={details}
               onChange={(e) => setDetails(e.target.value)}
               maxLength={300}
               rows={3}
               placeholder="Provide any additional context or details..."
-              className="w-full px-3.5 py-2.5 bg-white/10 border border-white/15 rounded-xl focus:outline-none focus:border-primary text-text placeholder-white/40 text-sm shadow-inner resize-none"
+              className="aurora-input w-full px-3.5 py-2.5 text-sm resize-none"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full mt-2 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 active:scale-98 transition-all shadow-lg text-sm disabled:opacity-50"
+            className="w-full mt-2 min-h-[44px] py-3 bg-red-600 hover:bg-red-500 text-white font-semibold rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-all text-sm disabled:opacity-50"
           >
-            <Send size={18} />
+            <Send size={16} />
             Submit Report
           </button>
         </form>

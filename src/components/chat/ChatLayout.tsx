@@ -1,29 +1,28 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { auth, db } from '../../lib/firebase';
-import { 
-  doc, 
-  getDoc, 
-  collection, 
-  query, 
-  where, 
-  onSnapshot, 
-  addDoc, 
-  updateDoc, 
-  serverTimestamp 
+import {
+  doc,
+  getDoc,
+  collection,
+  query,
+  where,
+  onSnapshot,
+  addDoc,
+  updateDoc,
+  serverTimestamp,
 } from 'firebase/firestore';
-import { 
-  LogOut, 
-  Settings as SettingsIcon, 
-  MessageSquare, 
-  UserCircle, 
+import {
+  LogOut,
+  Settings as SettingsIcon,
+  MessageSquare,
+  UserCircle,
   ScanLine,
-  ShieldCheck,
-  Lock, 
-  Sparkles, 
-  Phone,
+  Lock,
   Bell,
   Crown,
-  Palette
+  Palette,
+  Compass,
+  PlusCircle,
 } from 'lucide-react';
 import SettingsModal from '../settings/SettingsModal';
 import ProfileModal from '../profile/ProfileModal';
@@ -38,6 +37,8 @@ import MobileBottomNav, { type MobileTab } from './MobileBottomNav';
 import StoriesBar, { type StoryGroup } from '../stories/StoriesBar';
 import CreateStoryModal from '../stories/CreateStoryModal';
 import StoryViewerModal from '../stories/StoryViewerModal';
+import ChatWaveLogo from '../ui/ChatWaveLogo';
+import UserAvatar from '../ui/UserAvatar';
 import { usePresence } from '../../hooks/usePresence';
 import { useGlobalNotifications } from '../../hooks/useGlobalNotifications';
 import { showSystemNotification } from '../../utils/notification';
@@ -45,12 +46,15 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { isAdmin } from '../../utils/admin';
 import { Toaster, toast } from 'react-hot-toast';
 
+type DesktopSection = 'messages' | 'explore';
+
 export default function ChatLayout() {
   const { user, userProfile } = useAuthStore();
   const isUserAdmin = isAdmin(userProfile, user);
   usePresence();
-  
+
   // Navigation & Modal States
+  const [desktopSection, setDesktopSection] = useState<DesktopSection>('messages');
   const [mobileTab, setMobileTab] = useState<MobileTab>('chats');
   const [showSettings, setShowSettings] = useState(false);
   const [showAdminDashboard, setShowAdminDashboard] = useState(false);
@@ -58,6 +62,7 @@ export default function ChatLayout() {
   const [viewingProfileUser, setViewingProfileUser] = useState<any | null>(null);
   const [showScanner, setShowScanner] = useState(false);
   const [activeChatUser, setActiveChatUser] = useState<any | null>(null);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
 
   // Stories States
   const [showCreateStory, setShowCreateStory] = useState(false);
@@ -76,12 +81,14 @@ export default function ChatLayout() {
     return () => unsub();
   }, [user?.uid]);
 
+  const handleSelectChatFromNotif = useCallback((chatUser: any) => {
+    setViewingProfileUser(null);
+    setActiveChatUser(chatUser);
+  }, []);
+
   useGlobalNotifications({
     activeChatUid: activeChatUser?.uid || null,
-    onSelectChat: (chatUser) => {
-      setViewingProfileUser(null);
-      setActiveChatUser(chatUser);
-    }
+    onSelectChat: handleSelectChatFromNotif,
   });
 
   // Audio / Video Call States
@@ -101,7 +108,7 @@ export default function ChatLayout() {
     const q = query(
       collection(db, 'calls'),
       where('receiverId', '==', user.uid),
-      where('status', '==', 'calling')
+      where('status', '==', 'calling'),
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -110,13 +117,13 @@ export default function ChatLayout() {
         if (change.type === 'added') {
           setIncomingCall(callData);
           showSystemNotification(
-            `📞 Incoming ${callData.type === 'video' ? 'Video' : 'Audio'} Call`,
+            `Incoming ${callData.type === 'video' ? 'Video' : 'Audio'} Call`,
             `${callData.callerName || 'Someone'} is calling you... Click to answer`,
-            callData.callerPhotoURL || '/favicon.svg'
+            callData.callerPhotoURL || '/favicon.svg',
           );
           toast(
-            `📞 Incoming ${callData.type === 'video' ? 'Video' : 'Audio'} Call from ${callData.callerName || 'Someone'}`,
-            { icon: '🔔', duration: 7000 }
+            `Incoming ${callData.type === 'video' ? 'Video' : 'Audio'} Call from ${callData.callerName || 'Someone'}`,
+            { duration: 7000 },
           );
         } else if (change.type === 'modified') {
           if (callData.status !== 'calling') {
@@ -134,31 +141,32 @@ export default function ChatLayout() {
   }, [user?.uid]);
 
   // 2. Start an Outgoing Call
-  const handleStartCall = async (type: 'video' | 'audio') => {
-    if (!user || !activeChatUser) return;
+  const handleStartCall = async (type: 'video' | 'audio', overrideUser?: any) => {
+    const targetUser = overrideUser || activeChatUser;
+    if (!user || !targetUser) return;
 
     try {
       const callDocRef = await addDoc(collection(db, 'calls'), {
         callerId: user.uid,
         callerName: userProfile?.name || user.displayName || user.email || 'Friend',
         callerPhotoURL: userProfile?.photoURL || user.photoURL || '',
-        receiverId: activeChatUser.uid,
-        receiverName: activeChatUser.name || 'User',
-        receiverPhotoURL: activeChatUser.photoURL || '',
+        receiverId: targetUser.uid,
+        receiverName: targetUser.name || 'User',
+        receiverPhotoURL: targetUser.photoURL || '',
         status: 'calling',
         type,
-        createdAt: serverTimestamp()
+        createdAt: serverTimestamp(),
       });
 
       setActiveCall({
         callId: callDocRef.id,
         isCaller: true,
         callType: type,
-        remoteUser: activeChatUser
+        remoteUser: targetUser,
       });
     } catch (err: any) {
-      console.error("Failed to start call:", err);
-      toast.error("Call failed to initialize: " + err.message);
+      console.error('Failed to start call:', err);
+      toast.error('Call failed to initialize: ' + err.message);
     }
   };
 
@@ -172,8 +180,8 @@ export default function ChatLayout() {
       remoteUser: {
         uid: incomingCall.callerId,
         name: incomingCall.callerName,
-        photoURL: incomingCall.callerPhotoURL
-      }
+        photoURL: incomingCall.callerPhotoURL,
+      },
     });
     setIncomingCall(null);
   };
@@ -184,9 +192,11 @@ export default function ChatLayout() {
     try {
       await updateDoc(doc(db, 'calls', incomingCall.id), {
         status: 'declined',
-        endedAt: serverTimestamp()
+        endedAt: serverTimestamp(),
       });
-    } catch {}
+    } catch {
+      // Ignore cleanup error
+    }
     setIncomingCall(null);
   };
 
@@ -196,283 +206,456 @@ export default function ChatLayout() {
     const scannedUid = urlParams.get('user');
     if (scannedUid) {
       if (user && scannedUid === user.uid) {
-        toast("This is your own QR code!");
+        toast('This is your own QR code!');
       } else {
         getDoc(doc(db, 'users', scannedUid))
           .then((d) => {
             if (d.exists()) {
               setViewingProfileUser({ uid: d.id, ...d.data() });
             } else {
-              toast.error("User not found in database");
+              toast.error('User not found in database');
             }
           })
           .catch((err) => {
-            console.error("Error finding scanned user:", err);
-            toast.error("Could not load scanned user");
+            console.error('Error finding scanned user:', err);
+            toast.error('Could not load scanned user');
           });
       }
       window.history.replaceState({}, document.title, window.location.pathname);
     }
   }, [user]);
 
+  const myDisplayName = userProfile?.name || user?.displayName || 'ChatWave User';
+  const myAvatarUrl = userProfile?.photoURL || user?.photoURL || '';
+
   return (
     <div className="flex h-screen h-[100dvh] w-full overflow-hidden bg-background text-text relative select-none">
-      <Toaster position="top-center" />
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          style: {
+            background: 'var(--color-surface)',
+            color: 'var(--color-text)',
+            border: '1px solid rgba(255, 255, 255, 0.1)',
+            borderRadius: '14px',
+            fontSize: '13px',
+            boxShadow: '0 18px 40px -12px rgba(2, 6, 23, 0.7)',
+          },
+        }}
+      />
 
       {/* =========================================
-          DESKTOP VIEW (Side-by-side Layout: md:)
+          DESKTOP MULTI-PANEL WORKSPACE (md:)
           ========================================= */}
-      
-      {/* Desktop Left Sidebar */}
-      <div className="hidden md:flex w-80 lg:w-96 border-r border-white/[0.08] flex-col bg-surface/50 backdrop-blur-xl transition-all h-full overflow-hidden">
-        {/* Desktop Header */}
-        <div className="flex-shrink-0 p-3.5 border-b border-white/[0.08] flex justify-between items-center bg-black/20">
-          <h2 className="text-xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary flex items-center gap-2">
-            <MessageSquare size={23} className="text-primary" /> ChatWave
-          </h2>
-          <div className="flex items-center gap-1">
-            {isUserAdmin && (
-              <button 
-                onClick={() => setShowAdminDashboard(true)} 
-                className="py-1 px-2.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-yellow-500/20 border border-amber-400/40 text-amber-300 hover:bg-amber-500/30 text-xs font-bold shadow-md shadow-amber-500/10 transition-all flex items-center gap-1.5 active:scale-95"
-                title="Admin Command Center"
-              >
-                <Crown size={14} className="text-amber-400 fill-amber-400/20" />
-                <span className="hidden lg:inline">Admin</span>
-              </button>
-            )}
-            <button 
-              onClick={() => setShowScanner(true)} 
-              className="p-2 rounded-full hover:bg-white/10 text-text-secondary hover:text-white transition-colors" 
-              title="Scan QR Code"
-            >
-              <ScanLine size={19} />
-            </button>
-            <button 
-              onClick={() => setShowMyProfileModal(true)} 
-              className="p-2 rounded-full hover:bg-white/10 text-text-secondary hover:text-white transition-colors" 
-              title="My Profile"
-            >
-              <UserCircle size={19} />
-            </button>
-            <button 
-              onClick={() => setShowNotifications(true)} 
-              className="relative p-2 rounded-full hover:bg-white/10 text-text-secondary hover:text-white transition-colors" 
-              title="Notifications"
-            >
-              <Bell size={19} />
-              {unreadNotifCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center animate-pulse shadow-sm">
-                  {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+
+      {/* Panel 1 — Desktop Navigation Sidebar (lg:) */}
+      <aside
+        aria-label="Primary navigation"
+        className="hidden lg:flex w-[228px] xl:w-[244px] flex-shrink-0 flex-col bg-background-secondary/90 backdrop-blur-2xl border-r border-white/[0.08] h-full overflow-hidden"
+      >
+        {/* Brand Header */}
+        <div className="px-5 pt-5 pb-4 flex items-center justify-between">
+          <ChatWaveLogo size="md" />
+        </div>
+
+        {/* User Profile Card */}
+        <div className="px-3.5 pb-4">
+          <button
+            type="button"
+            onClick={() => setShowMyProfileModal(true)}
+            className="w-full flex items-center gap-3 p-2.5 rounded-2xl bg-surface/65 hover:bg-surface border border-white/[0.07] transition-all text-left group"
+          >
+            <UserAvatar src={myAvatarUrl} name={myDisplayName} size="sm" isOnline ring="subtle" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="font-display font-semibold text-sm text-text truncate group-hover:text-white">
+                  {myDisplayName}
                 </span>
+                {isUserAdmin && (
+                  <Crown size={13} className="text-amber-400 shrink-0" aria-label="Administrator" />
+                )}
+              </div>
+              <p className="text-xs text-emerald-400 truncate">Online</p>
+            </div>
+          </button>
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 px-3 space-y-1 overflow-y-auto">
+          <button
+            type="button"
+            onClick={() => setDesktopSection('messages')}
+            className={`w-full min-h-[42px] px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm font-display font-medium transition-all duration-150 ${
+              desktopSection === 'messages'
+                ? 'aurora-gradient-bg text-white shadow-aurora-sm'
+                : 'text-text-secondary hover:text-text hover:bg-white/[0.05]'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <MessageSquare size={18} />
+              <span>Messages</span>
+            </span>
+            {unreadChatCount > 0 && (
+              <span
+                className={`px-2 py-0.5 rounded-lg text-[11px] font-mono tabular-nums font-bold ${
+                  desktopSection === 'messages'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-primary/25 text-text'
+                }`}
+              >
+                {unreadChatCount > 99 ? '99+' : unreadChatCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDesktopSection('explore')}
+            className={`w-full min-h-[42px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-sm font-display font-medium transition-all duration-150 ${
+              desktopSection === 'explore'
+                ? 'aurora-gradient-bg text-white shadow-aurora-sm'
+                : 'text-text-secondary hover:text-text hover:bg-white/[0.05]'
+            }`}
+          >
+            <Compass size={18} />
+            <span>Explore</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowCreateStory(true)}
+            className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-sm font-display font-medium text-text-secondary hover:text-text hover:bg-white/[0.05] transition-all duration-150"
+          >
+            <PlusCircle size={18} />
+            <span>New Story</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowNotifications(true)}
+            className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm font-display font-medium text-text-secondary hover:text-text hover:bg-white/[0.05] transition-all duration-150"
+          >
+            <span className="flex items-center gap-3">
+              <Bell size={18} />
+              <span>Notifications</span>
+            </span>
+            {unreadNotifCount > 0 && (
+              <span className="px-2 py-0.5 rounded-lg bg-rose-500/90 text-white text-[11px] font-mono tabular-nums font-bold">
+                {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowMyProfileModal(true)}
+            className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-sm font-display font-medium text-text-secondary hover:text-text hover:bg-white/[0.05] transition-all duration-150"
+          >
+            <UserCircle size={18} />
+            <span>Profile</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSettings(true)}
+            className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-sm font-display font-medium text-text-secondary hover:text-text hover:bg-white/[0.05] transition-all duration-150"
+          >
+            <SettingsIcon size={18} />
+            <span>Settings</span>
+          </button>
+
+          {isUserAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowAdminDashboard(true)}
+              className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-sm font-display font-semibold text-amber-300 hover:bg-amber-500/12 border border-amber-500/20 mt-2 transition-all duration-150"
+            >
+              <Crown size={17} />
+              <span>Admin Center</span>
+            </button>
+          )}
+        </nav>
+
+        {/* Bottom Utility Actions */}
+        <div className="p-3 border-t border-white/[0.07] space-y-1">
+          <button
+            type="button"
+            onClick={() => setShowScanner(true)}
+            className="w-full min-h-[40px] px-3.5 py-2 rounded-xl flex items-center gap-3 text-xs font-display font-semibold text-text-secondary hover:text-text hover:bg-white/[0.06] transition-colors"
+          >
+            <ScanLine size={16} className="text-accent" />
+            <span>Scan QR Code</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => auth.signOut()}
+            className="w-full min-h-[40px] px-3.5 py-2 rounded-xl flex items-center gap-3 text-xs font-display font-semibold text-red-400 hover:bg-red-500/12 transition-colors"
+          >
+            <LogOut size={16} />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Panel 2 — Conversation / Explore Workspace (md:) */}
+      <section
+        aria-label={desktopSection === 'explore' ? 'Explore users' : 'Conversations'}
+        className="hidden md:flex w-[316px] lg:w-[332px] xl:w-[356px] flex-shrink-0 border-r border-white/[0.08] flex-col bg-background-secondary/55 backdrop-blur-xl h-full overflow-hidden"
+      >
+        {/* Panel 2 Header */}
+        <div className="flex-shrink-0 px-4 pt-4 pb-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="lg:hidden">
+              <ChatWaveLogo size="sm" showWordmark={false} />
+            </div>
+            <h1 className="font-display font-bold text-xl text-text tracking-tight truncate">
+              {desktopSection === 'explore' ? 'Explore' : 'Messages'}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {/* Tablet Quick Controls (shown when Panel 1 is hidden on md..lg) */}
+            <div className="flex lg:hidden items-center gap-1">
+              {isUserAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setShowAdminDashboard(true)}
+                  aria-label="Open Admin Command Center"
+                  className="p-2 rounded-xl text-amber-300 hover:bg-amber-500/15 transition-colors"
+                >
+                  <Crown size={17} />
+                </button>
               )}
-            </button>
-            <button 
-              onClick={() => setShowSettings(true)} 
-              className="p-2 rounded-full hover:bg-white/10 text-text-secondary hover:text-white transition-colors" 
-              title="Theme Studio & Settings"
+              <button
+                type="button"
+                onClick={() => setShowMyProfileModal(true)}
+                aria-label="Open My Profile"
+                className="p-2 rounded-xl text-text-secondary hover:text-text hover:bg-white/[0.07] transition-colors"
+              >
+                <UserCircle size={18} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowNotifications(true)}
+                aria-label="Open Notifications"
+                className="relative p-2 rounded-xl text-text-secondary hover:text-text hover:bg-white/[0.07] transition-colors"
+              >
+                <Bell size={18} />
+                {unreadNotifCount > 0 && (
+                  <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSettings(true)}
+                aria-label="Open Settings"
+                className="p-2 rounded-xl text-text-secondary hover:text-text hover:bg-white/[0.07] transition-colors"
+              >
+                <SettingsIcon size={18} />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowScanner(true)}
+              aria-label="Scan QR Code"
+              className="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-text-secondary hover:text-accent transition-colors"
+              title="Scan QR code"
             >
-              <SettingsIcon size={19} />
-            </button>
-            <button 
-              onClick={() => auth.signOut()} 
-              className="p-2 rounded-full hover:bg-red-500/20 text-red-400 transition-colors" 
-              title="Logout"
-            >
-              <LogOut size={19} />
+              <ScanLine size={17} />
             </button>
           </div>
         </div>
 
-        {/* Desktop Stories Bar */}
-        <StoriesBar 
-          onOpenCreate={() => setShowCreateStory(true)}
-          onViewStory={(group) => setActiveStoryGroup(group)}
-        />
+        {/* Stories Bar (shown in Messages mode) */}
+        {desktopSection === 'messages' && (
+          <StoriesBar
+            onOpenCreate={() => setShowCreateStory(true)}
+            onViewStory={(group) => setActiveStoryGroup(group)}
+          />
+        )}
 
-        {/* Desktop Contacts & Search */}
+        {/* Conversations / Discovery List */}
         <div className="flex-1 overflow-hidden">
-          <Sidebar 
-            mode="chats"
+          <Sidebar
+            mode={desktopSection === 'explore' ? 'search' : 'chats'}
             activeChatUid={activeChatUser?.uid || null}
+            onUnreadCountChange={setUnreadChatCount}
             onSelectChat={(selected) => {
               setViewingProfileUser(null);
               setActiveChatUser(selected);
+              if (desktopSection === 'explore') setDesktopSection('messages');
             }}
-            onSelectUser={(selected) => setViewingProfileUser(selected)} 
+            onSelectUser={(selected) => setViewingProfileUser(selected)}
             onOpenScanner={() => setShowScanner(true)}
           />
         </div>
-      </div>
+      </section>
 
-      {/* Desktop Main Content Area */}
-      <div className="hidden md:flex flex-1 flex-col bg-background/40 relative h-full overflow-hidden">
+      {/* Panel 3 (+ Expandable Panel 4) — Main Chat Workspace (md:) */}
+      <main className="hidden md:flex flex-1 min-w-0 flex-col bg-background/40 relative h-full overflow-hidden">
         {activeChatUser ? (
-          <ChatRoom 
-            activeUser={activeChatUser} 
+          <ChatRoom
+            activeUser={activeChatUser}
             onBack={() => setActiveChatUser(null)}
             onViewProfile={() => setViewingProfileUser(activeChatUser)}
-            onStartCall={handleStartCall}
+            onStartCall={(type) => handleStartCall(type)}
           />
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center select-none relative overflow-hidden">
-            {/* Ambient Background Aura */}
-            <div className="absolute w-96 h-96 rounded-full bg-primary/15 filter blur-3xl pointer-events-none -top-12" />
-            <div className="absolute w-96 h-96 rounded-full bg-secondary/10 filter blur-3xl pointer-events-none -bottom-12" />
+          <div className="flex-1 flex flex-col items-center justify-center p-10 text-center relative overflow-hidden">
+            <div
+              aria-hidden="true"
+              className="absolute w-[420px] h-[420px] rounded-full blur-[120px] pointer-events-none opacity-35"
+              style={{ background: 'radial-gradient(circle, rgba(121,87,255,0.45), transparent 70%)' }}
+            />
 
-            <div className="relative z-10 flex flex-col items-center max-w-md">
-              {/* Branded Emblem */}
-              <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-primary/25 via-primary/15 to-transparent border border-white/15 flex items-center justify-center shadow-2xl mb-6 relative">
-                <div className="absolute inset-0 rounded-3xl bg-primary/10 animate-pulse pointer-events-none" />
-                <MessageSquare size={38} className="text-primary relative z-10" />
+            <div className="relative z-10 flex flex-col items-center max-w-md space-y-6 animate-aurora-in">
+              <div className="w-20 h-20 rounded-3xl bg-surface/90 border border-white/[0.1] flex items-center justify-center shadow-panel">
+                <ChatWaveLogo size="lg" showWordmark={false} />
               </div>
 
-              <h2 className="text-2xl font-extrabold text-text tracking-tight mb-2">
-                ChatWave for Web
-              </h2>
-
-              <p className="text-sm text-text-secondary leading-relaxed mb-6">
-                Instant real-time messaging, 24h ephemeral stories, and crystal-clear peer-to-peer HD video & voice calls with smart orientation controls.
-              </p>
-
-              {/* Feature Badges */}
-              <div className="flex flex-wrap items-center justify-center gap-2 mb-6">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/5 border border-white/[0.08] text-text-secondary">
-                  <ShieldCheck size={14} className="text-emerald-400" />
-                  Private & Secure
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/5 border border-white/[0.08] text-text-secondary">
-                  <Sparkles size={14} className="text-amber-400" />
-                  Live Presence & Stories
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/5 border border-white/[0.08] text-text-secondary">
-                  <Phone size={14} className="text-primary" />
-                  HD Video & Screen Share
-                </span>
+              <div className="space-y-2">
+                <h2 className="font-display text-2xl font-bold text-text tracking-tight">
+                  Select a conversation
+                </h2>
+                <p className="text-sm text-text-secondary leading-relaxed">
+                  Choose a thread from the left to start messaging, share photos or voice notes, or launch an HD audio or video call.
+                </p>
               </div>
 
-              <button
-                onClick={() => setShowSettings(true)}
-                className="mb-6 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/30 text-primary text-xs font-bold transition-all active:scale-95"
-              >
-                <Palette size={14} /> Customize Theme Studio
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setDesktopSection('explore')}
+                  className="aurora-btn-primary min-h-[42px] px-5 py-2.5 rounded-xl text-xs inline-flex items-center gap-2"
+                >
+                  <Compass size={15} />
+                  <span>Explore People</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSettings(true)}
+                  className="min-h-[42px] px-4 py-2.5 rounded-xl bg-surface/90 hover:bg-surface-elevated border border-white/[0.09] text-text text-xs font-display font-semibold transition-colors inline-flex items-center gap-2"
+                >
+                  <Palette size={15} className="text-accent" />
+                  <span>Theme Studio</span>
+                </button>
+              </div>
 
-              {/* Privacy Footer Hint */}
-              <div className="text-xs text-text-secondary/70 flex items-center gap-1.5">
-                <Lock size={12} />
-                <span>Your personal messages and calls are completely private.</span>
+              <div className="pt-2 text-xs text-text-secondary/80 flex items-center gap-2">
+                <Lock size={12} className="text-primary" />
+                <span>Real-time messages · 24h stories · Peer-to-peer HD calls</span>
               </div>
             </div>
           </div>
         )}
-      </div>
+      </main>
 
       {/* =========================================
-          MOBILE VIEW (Native App Tabbed Layout)
+          MOBILE NATIVE-APP LAYOUT (< md)
           ========================================= */}
       <div className="md:hidden flex flex-1 flex-col h-full h-[100dvh] w-full overflow-hidden relative">
         {activeChatUser ? (
           <div className="flex-1 flex flex-col h-full w-full overflow-hidden">
-            <ChatRoom 
-              activeUser={activeChatUser} 
+            <ChatRoom
+              activeUser={activeChatUser}
               onBack={() => setActiveChatUser(null)}
               onViewProfile={() => setViewingProfileUser(activeChatUser)}
-              onStartCall={handleStartCall}
+              onStartCall={(type) => handleStartCall(type)}
             />
           </div>
         ) : (
-          <div className="flex-1 flex flex-col h-full overflow-hidden pb-16">
-            
-            {/* Tab 1: Chats Screen */}
+          <div className="flex-1 flex flex-col h-full overflow-hidden pb-[66px]">
+            {/* Tab 1: Chats */}
             {mobileTab === 'chats' && (
               <div className="flex-1 flex flex-col h-full overflow-hidden">
-                <div className="flex-shrink-0 px-3.5 py-3 border-b border-white/[0.08] flex justify-between items-center bg-surface/85 backdrop-blur-xl pt-safe">
-                  <h2 className="text-xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary flex items-center gap-2">
-                    <MessageSquare size={21} className="text-primary" /> ChatWave
-                  </h2>
+                <header className="flex-shrink-0 px-4 py-2.5 border-b border-white/[0.08] flex justify-between items-center bg-background-secondary/90 backdrop-blur-xl pt-safe">
+                  <ChatWaveLogo size="sm" />
                   <div className="flex items-center gap-1">
                     {isUserAdmin && (
-                      <button 
-                        onClick={() => setShowAdminDashboard(true)} 
-                        className="p-2 rounded-full bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 border border-amber-400/40 transition-colors" 
-                        title="Admin Command Center"
+                      <button
+                        type="button"
+                        onClick={() => setShowAdminDashboard(true)}
+                        aria-label="Open Admin Command Center"
+                        className="min-h-[40px] min-w-[40px] rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center justify-center"
                       >
-                        <Crown size={17} className="fill-amber-400/20" />
+                        <Crown size={17} />
                       </button>
                     )}
-                    <button 
-                      onClick={() => setShowSettings(true)} 
-                      className="p-2 rounded-full hover:bg-white/10 text-text-secondary hover:text-white transition-colors" 
-                      title="Theme Studio & Settings"
+                    <button
+                      type="button"
+                      onClick={() => setShowSettings(true)}
+                      aria-label="Open Theme Studio and Settings"
+                      className="min-h-[40px] min-w-[40px] rounded-xl hover:bg-white/[0.08] text-text-secondary hover:text-text flex items-center justify-center transition-colors"
                     >
-                      <Palette size={19} />
+                      <Palette size={18} />
                     </button>
-                    <button 
-                      onClick={() => auth.signOut()} 
-                      className="p-2 rounded-full hover:bg-red-500/20 text-red-400 transition-colors" 
-                      title="Logout"
+                    <button
+                      type="button"
+                      onClick={() => auth.signOut()}
+                      aria-label="Sign out"
+                      className="min-h-[40px] min-w-[40px] rounded-xl hover:bg-red-500/15 text-red-400 flex items-center justify-center transition-colors"
                     >
-                      <LogOut size={19} />
+                      <LogOut size={18} />
                     </button>
                   </div>
-                </div>
+                </header>
 
-                {/* Mobile Stories Bar */}
-                <StoriesBar 
+                <StoriesBar
                   onOpenCreate={() => setShowCreateStory(true)}
                   onViewStory={(group) => setActiveStoryGroup(group)}
                 />
 
                 <div className="flex-1 overflow-hidden">
-                  <Sidebar 
+                  <Sidebar
                     mode="chats"
                     activeChatUid={null}
+                    onUnreadCountChange={setUnreadChatCount}
                     onSelectChat={(selected) => {
                       setViewingProfileUser(null);
                       setActiveChatUser(selected);
                     }}
-                    onSelectUser={(selected) => setViewingProfileUser(selected)} 
+                    onSelectUser={(selected) => setViewingProfileUser(selected)}
                     onOpenScanner={() => setShowScanner(true)}
                   />
                 </div>
               </div>
             )}
 
-            {/* Tab 2: Dedicated Search / Explore Screen */}
+            {/* Tab 2: Explore */}
             {mobileTab === 'search' && (
-              <div className="flex-1 flex flex-col h-full overflow-hidden pt-safe">
+              <div className="flex-1 flex flex-col h-full overflow-hidden">
+                <header className="flex-shrink-0 px-4 py-3 border-b border-white/[0.08] bg-background-secondary/90 backdrop-blur-xl pt-safe">
+                  <h1 className="font-display font-bold text-lg text-text">Explore</h1>
+                </header>
                 <div className="flex-1 overflow-hidden">
-                  <Sidebar 
+                  <Sidebar
                     mode="search"
                     onSelectChat={(selected) => {
                       setViewingProfileUser(null);
                       setActiveChatUser(selected);
                     }}
-                    onSelectUser={(selected) => setViewingProfileUser(selected)} 
+                    onSelectUser={(selected) => setViewingProfileUser(selected)}
                     onOpenScanner={() => setShowScanner(true)}
                   />
                 </div>
               </div>
             )}
 
-            {/* Tab 3: My Profile Tab */}
+            {/* Tab 3: Profile */}
             {mobileTab === 'profile' && (
               <div className="flex-1 flex flex-col h-full overflow-y-auto pt-safe">
-                <ProfileModal 
-                  embedded={true}
-                  onOpenSettings={() => setShowSettings(true)}
-                />
+                <ProfileModal embedded={true} onOpenSettings={() => setShowSettings(true)} />
               </div>
             )}
 
-            {/* Sticky Bottom Navigation Bar on Mobile */}
-            <MobileBottomNav 
+            <MobileBottomNav
               activeTab={mobileTab}
               onTabChange={(tab) => setMobileTab(tab)}
               onOpenScanner={() => setShowScanner(true)}
               onOpenNotifications={() => setShowNotifications(true)}
               unreadNotifCount={unreadNotifCount}
+              unreadChatCount={unreadChatCount}
             />
           </div>
         )}
@@ -482,9 +665,8 @@ export default function ChatLayout() {
           MODALS & OVERLAYS
           ========================================= */}
 
-      {/* WebRTC Active Call Modal */}
       {activeCall && (
-        <CallModal 
+        <CallModal
           callId={activeCall.callId}
           isCaller={activeCall.isCaller}
           callType={activeCall.callType}
@@ -493,45 +675,40 @@ export default function ChatLayout() {
         />
       )}
 
-      {/* Incoming Call Dialog Alert */}
       {incomingCall && !activeCall && (
-        <IncomingCallModal 
+        <IncomingCallModal
           call={incomingCall}
           onAccept={handleAcceptIncomingCall}
           onDecline={handleDeclineIncomingCall}
         />
       )}
 
-      {/* Settings Modal */}
       {showSettings && (
-        <SettingsModal 
-          onClose={() => setShowSettings(false)} 
+        <SettingsModal
+          onClose={() => setShowSettings(false)}
           onOpenAdmin={() => setShowAdminDashboard(true)}
         />
       )}
 
-      {/* Admin Command Center Modal */}
       {showAdminDashboard && (
         <AdminDashboardModal onClose={() => setShowAdminDashboard(false)} />
       )}
-      
-      {/* Desktop Own Profile Modal */}
+
       {showMyProfileModal && (
-        <ProfileModal 
-          onClose={() => setShowMyProfileModal(false)} 
+        <ProfileModal
+          onClose={() => setShowMyProfileModal(false)}
           onOpenSettings={() => {
             setShowMyProfileModal(false);
             setShowSettings(true);
           }}
         />
       )}
-      
-      {/* View Selected User Profile Modal */}
+
       {viewingProfileUser && (
-        <ProfileModal 
+        <ProfileModal
           initialProfile={viewingProfileUser}
-          targetUid={viewingProfileUser.uid} 
-          onClose={() => setViewingProfileUser(null)} 
+          targetUid={viewingProfileUser.uid}
+          onClose={() => setViewingProfileUser(null)}
           onStartChat={(chatUser) => {
             setViewingProfileUser(null);
             setActiveChatUser(chatUser);
@@ -539,48 +716,44 @@ export default function ChatLayout() {
         />
       )}
 
-      {/* QR Code Camera Scanner Modal */}
       {showScanner && (
-        <QRScannerModal 
-          onClose={() => setShowScanner(false)} 
+        <QRScannerModal
+          onClose={() => setShowScanner(false)}
           onScan={(scannedUid) => {
             if (user && scannedUid === user.uid) {
-              toast("This is your own QR code!");
+              toast('This is your own QR code!');
               return;
             }
-            getDoc(doc(db, 'users', scannedUid)).then((d) => {
-              if (d.exists()) {
-                setViewingProfileUser({ uid: d.id, ...d.data() });
-              } else {
-                toast.error("User not found in database");
-              }
-            }).catch(err => {
-              toast.error("Error loading user: " + err.message);
-            });
-          }} 
+            getDoc(doc(db, 'users', scannedUid))
+              .then((d) => {
+                if (d.exists()) {
+                  setViewingProfileUser({ uid: d.id, ...d.data() });
+                } else {
+                  toast.error('User not found in database');
+                }
+              })
+              .catch((err) => {
+                toast.error('Error loading user: ' + err.message);
+              });
+          }}
         />
       )}
 
-      {/* Create 24h Story Modal */}
-      {showCreateStory && (
-        <CreateStoryModal onClose={() => setShowCreateStory(false)} />
-      )}
+      {showCreateStory && <CreateStoryModal onClose={() => setShowCreateStory(false)} />}
 
-      {/* View 24h Story Modal */}
       {activeStoryGroup && (
-        <StoryViewerModal 
-          group={activeStoryGroup} 
-          onClose={() => setActiveStoryGroup(null)} 
+        <StoryViewerModal
+          group={activeStoryGroup}
+          onClose={() => setActiveStoryGroup(null)}
         />
       )}
 
-      {/* Activity & Notifications Modal */}
       {showNotifications && (
         <NotificationModal
           onClose={() => setShowNotifications(false)}
           onStartCall={(targetUser, type) => {
             setActiveChatUser(targetUser);
-            handleStartCall(type);
+            handleStartCall(type, targetUser);
           }}
           onSelectChat={(chatUser) => {
             setViewingProfileUser(null);

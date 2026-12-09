@@ -25,7 +25,7 @@ export default function EditProfileModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || user.uid !== profile.uid) {
-      toast.error("You can only edit your own profile.");
+      toast.error('You can only edit your own profile.');
       return;
     }
 
@@ -33,26 +33,27 @@ export default function EditProfileModal({
     const cleanUsername = username.trim().replace(/[^a-zA-Z0-9_.]/g, '').toLowerCase();
 
     if (!trimmedName) {
-      toast.error("Name cannot be empty.");
+      toast.error('Name cannot be empty.');
       return;
     }
 
     if (!cleanUsername || cleanUsername.length < 3) {
-      toast.error("Username must be at least 3 alphanumeric characters.");
+      toast.error('Username must be at least 3 alphanumeric characters.');
       return;
     }
 
     setLoading(true);
-    const toastId = toast.loading("Saving profile changes...");
+    const toastId = toast.loading('Saving profile changes...');
 
     try {
-      // Check if username changed and verify uniqueness in Firestore
       if (cleanUsername !== (profile?.username || '').toLowerCase()) {
         const q = query(collection(db, 'users'), where('username', '==', cleanUsername));
         const snap = await getDocs(q);
         const takenByOther = snap.docs.some((d) => d.id !== user.uid);
         if (takenByOther) {
-          toast.error(`@${cleanUsername} is already taken. Please pick another username.`, { id: toastId });
+          toast.error(`@${cleanUsername} is already taken. Please pick another username.`, {
+            id: toastId
+          });
           setLoading(false);
           return;
         }
@@ -65,141 +66,161 @@ export default function EditProfileModal({
         age: age ? Number(age) || age : ''
       };
 
-      // 1. Update Firestore User Document
       await updateDoc(doc(db, 'users', user.uid), updatedFields);
 
-      // 2. Update Firebase Auth Profile
       if (auth.currentUser) {
         await updateProfile(auth.currentUser, { displayName: trimmedName });
         setUser({ ...auth.currentUser, displayName: trimmedName });
       }
       setUserProfile({ ...userProfile, ...updatedFields });
 
-      toast.success("Profile updated!", { id: toastId });
+      toast.success('Profile updated!', { id: toastId });
       onUpdated(updatedFields);
       onClose();
     } catch (err: any) {
-      console.error("Error updating profile:", err);
-      toast.error("Failed to update: " + err.message, { id: toastId });
+      console.error('Error updating profile:', err);
+      toast.error('Failed to update: ' + err.message, { id: toastId });
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="glass-panel w-full max-w-md rounded-3xl overflow-hidden flex flex-col relative text-text border border-white/20 bg-surface/95 shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Edit Profile"
+      className="fixed inset-0 z-[70] bg-[#050814]/85 backdrop-blur-lg flex items-center justify-center p-4"
+    >
+      <div className="aurora-panel w-full max-w-md rounded-3xl overflow-hidden flex flex-col relative text-text animate-aurora-scale-in">
         {/* Header */}
-        <div className="p-4 border-b border-white/10 flex justify-between items-center bg-black/20">
-          <h2 className="text-lg font-bold flex items-center gap-2">
-            <User size={20} className="text-primary" />
-            Edit Profile
-          </h2>
-          <button 
-            onClick={onClose} 
-            className="p-2 rounded-full hover:bg-white/10 text-white transition-colors"
+        <div className="px-5 py-4 border-b border-white/[0.08] flex justify-between items-center bg-background-secondary/70">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-primary/15 border border-primary/25 text-primary flex items-center justify-center">
+              <User size={16} />
+            </div>
+            <h2 className="font-display text-base font-bold text-text">Edit Profile</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close edit profile"
+            className="w-9 h-9 rounded-xl hover:bg-white/[0.08] text-text-secondary hover:text-text flex items-center justify-center transition-colors"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {/* Name Field */}
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1.5 uppercase tracking-wider">
+            <label
+              htmlFor="edit-profile-name"
+              className="block text-xs font-semibold text-text-secondary mb-1.5"
+            >
               Full Name
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-text-secondary">
-                <User size={18} />
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
+                <User size={16} />
               </div>
               <input
+                id="edit-profile-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
                 maxLength={40}
                 placeholder="Your display name"
-                className="w-full pl-10 pr-4 py-2.5 bg-white/10 border border-white/15 rounded-xl focus:outline-none focus:border-primary text-text placeholder-white/40 text-sm shadow-inner"
+                className="aurora-input w-full pl-10 pr-4 py-2.5 text-sm"
               />
             </div>
           </div>
 
-          {/* Username Field */}
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1.5 uppercase tracking-wider">
+            <label
+              htmlFor="edit-profile-username"
+              className="block text-xs font-semibold text-text-secondary mb-1.5"
+            >
               Unique Username
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-text-secondary">
-                <AtSign size={18} />
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
+                <AtSign size={16} />
               </div>
               <input
+                id="edit-profile-username"
                 type="text"
                 value={username}
-                onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))}
+                onChange={(e) =>
+                  setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))
+                }
                 required
                 maxLength={30}
                 placeholder="username"
-                className="w-full pl-10 pr-4 py-2.5 bg-white/10 border border-white/15 rounded-xl focus:outline-none focus:border-primary text-text placeholder-white/40 text-sm shadow-inner"
+                className="aurora-input w-full pl-10 pr-4 py-2.5 text-sm"
               />
             </div>
           </div>
 
-          {/* Bio Field */}
           <div>
             <div className="flex justify-between items-center mb-1.5">
-              <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
+              <label
+                htmlFor="edit-profile-bio"
+                className="text-xs font-semibold text-text-secondary"
+              >
                 Bio
               </label>
-              <span className="text-[10px] text-text-secondary/70">
+              <span className="text-[11px] font-mono tabular-nums text-text-secondary/75">
                 {bio.length}/150
               </span>
             </div>
             <div className="relative">
-              <div className="absolute top-3 left-3 pointer-events-none text-text-secondary">
-                <FileText size={18} />
+              <div className="absolute top-3 left-3.5 pointer-events-none text-text-secondary">
+                <FileText size={16} />
               </div>
               <textarea
+                id="edit-profile-bio"
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 maxLength={150}
                 rows={3}
                 placeholder="Write a short bio about yourself..."
-                className="w-full pl-10 pr-4 py-2.5 bg-white/10 border border-white/15 rounded-xl focus:outline-none focus:border-primary text-text placeholder-white/40 text-sm shadow-inner resize-none"
+                className="aurora-input w-full pl-10 pr-4 py-2.5 text-sm resize-none"
               />
             </div>
           </div>
 
-          {/* Age Field */}
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1.5 uppercase tracking-wider">
+            <label
+              htmlFor="edit-profile-age"
+              className="block text-xs font-semibold text-text-secondary mb-1.5"
+            >
               Age
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-text-secondary">
-                <Calendar size={18} />
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
+                <Calendar size={16} />
               </div>
               <input
+                id="edit-profile-age"
                 type="number"
                 value={age}
                 onChange={(e) => setAge(e.target.value)}
                 min={10}
                 max={120}
                 placeholder="Your age"
-                className="w-full pl-10 pr-4 py-2.5 bg-white/10 border border-white/15 rounded-xl focus:outline-none focus:border-primary text-text placeholder-white/40 text-sm shadow-inner"
+                className="aurora-input w-full pl-10 pr-4 py-2.5 text-sm tabular-nums"
               />
             </div>
           </div>
 
-          {/* Submit Button */}
           <button
             type="submit"
             disabled={loading}
-            className="w-full mt-4 py-3 bg-gradient-to-r from-primary to-secondary text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:opacity-95 active:scale-98 transition-all shadow-lg text-sm disabled:opacity-50"
+            className="aurora-btn-primary w-full mt-2 min-h-[44px] py-3 rounded-xl font-semibold flex items-center justify-center gap-2 text-sm disabled:opacity-50"
           >
-            <Save size={18} />
+            <Save size={17} />
             Save Changes
           </button>
         </form>

@@ -7,6 +7,7 @@ import { auth, db } from './lib/firebase';
 import { useAuthStore } from './store/useAuthStore';
 import AuthScreen from './components/auth/AuthScreen';
 import ChatLayout from './components/chat/ChatLayout';
+import ChatWaveLogo from './components/ui/ChatWaveLogo';
 import { ShieldAlert, LogOut } from 'lucide-react';
 
 function App() {
@@ -19,16 +20,16 @@ function App() {
     const ensureUserProfile = async (firebaseUser: FirebaseAuthUser) => {
       const userRef = doc(db, 'users', firebaseUser.uid);
       const userDoc = await getDoc(userRef);
-      
+
       if (!userDoc.exists()) {
-        let baseUsername = (firebaseUser.email || firebaseUser.displayName || 'user')
+        const baseUsername = (firebaseUser.email || firebaseUser.displayName || 'user')
           .split('@')[0]
           .replace(/[^a-zA-Z0-9]/g, '')
           .toLowerCase();
-          
+
         let candidate = baseUsername;
         let isUnique = false;
-        
+
         for (let i = 0; i < 10; i++) {
           const q = query(collection(db, 'users'), where('username', '==', candidate));
           const snapshot = await getDocs(q);
@@ -55,7 +56,7 @@ function App() {
           lastSeen: new Date().toISOString(),
           followersCount: 0,
           followingCount: 0,
-          createdAt: new Date().toISOString()
+          createdAt: new Date().toISOString(),
         });
       }
     };
@@ -67,7 +68,7 @@ function App() {
           await ensureUserProfile(result.user);
         }
       } catch (error) {
-        console.error("Error from redirect result:", error);
+        console.error('Error from redirect result:', error);
       }
     };
 
@@ -81,16 +82,19 @@ function App() {
 
       if (u) {
         await ensureUserProfile(u);
-        // Subscribe to live profile document
-        profileUnsub = onSnapshot(doc(db, 'users', u.uid), (snap) => {
-          if (snap.exists()) {
-            setUserProfile(snap.data());
-          }
-          setProfileLoading(false);
-        }, (err) => {
-          console.error("Profile subscription error:", err);
-          setProfileLoading(false);
-        });
+        profileUnsub = onSnapshot(
+          doc(db, 'users', u.uid),
+          (snap) => {
+            if (snap.exists()) {
+              setUserProfile(snap.data());
+            }
+            setProfileLoading(false);
+          },
+          (err) => {
+            console.error('Profile subscription error:', err);
+            setProfileLoading(false);
+          },
+        );
       } else {
         setUserProfile(null);
         setProfileLoading(false);
@@ -106,8 +110,16 @@ function App() {
 
   if (loading || (user && profileLoading)) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+      <div className="flex h-full w-full flex-col items-center justify-center gap-5 bg-background text-text">
+        <ChatWaveLogo size="lg" />
+        <div className="flex items-center gap-2.5 text-sm text-text-secondary">
+          <div
+            className="h-4 w-4 rounded-full border-2 border-primary/30 border-t-primary animate-spin"
+            role="status"
+            aria-label="Loading ChatWave"
+          />
+          <span>Connecting to ChatWave...</span>
+        </div>
       </div>
     );
   }
@@ -115,20 +127,24 @@ function App() {
   // Account Suspension / Ban Screen Guard
   if (user && userProfile?.isBanned) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-background text-text">
-        <div className="glass-panel max-w-md w-full p-8 rounded-2xl border border-red-500/30 text-center space-y-4 shadow-2xl">
-          <div className="w-16 h-16 rounded-full bg-red-500/20 text-red-500 flex items-center justify-center mx-auto">
-            <ShieldAlert size={36} />
+      <div className="h-full w-full flex items-center justify-center p-4 bg-background text-text overflow-y-auto">
+        <div className="aurora-panel max-w-md w-full p-8 rounded-3xl border border-red-500/25 text-center space-y-5 animate-aurora-in">
+          <div className="w-16 h-16 rounded-2xl bg-red-500/15 border border-red-500/25 text-red-400 flex items-center justify-center mx-auto">
+            <ShieldAlert size={32} />
           </div>
-          <h2 className="text-2xl font-bold text-red-400">Account Suspended</h2>
-          <p className="text-text-secondary text-sm">
-            Your ChatWave account has been suspended by the platform administrator for violating community guidelines.
-          </p>
+          <div className="space-y-2">
+            <h2 className="text-2xl font-display font-bold text-text">Account Suspended</h2>
+            <p className="text-text-secondary text-sm leading-relaxed">
+              Your ChatWave account has been suspended by the platform administrator for violating community guidelines.
+            </p>
+          </div>
           <button
+            type="button"
             onClick={() => signOut(auth)}
-            className="w-full py-3 px-4 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 font-semibold text-sm border border-red-500/40 transition-colors flex items-center justify-center gap-2"
+            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-300 font-display font-semibold text-sm border border-red-500/30 transition-colors flex items-center justify-center gap-2"
           >
-            <LogOut size={16} /> Sign Out
+            <LogOut size={16} />
+            <span>Sign Out</span>
           </button>
         </div>
       </div>

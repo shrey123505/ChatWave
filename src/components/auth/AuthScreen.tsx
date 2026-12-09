@@ -1,8 +1,15 @@
 import { useState } from 'react';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signInWithRedirect, signInWithPopup } from 'firebase/auth';
+import {
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
+  signInWithRedirect,
+  signInWithPopup,
+} from 'firebase/auth';
 import { doc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../../lib/firebase';
-import { Lock, User, AtSign, Eye, EyeOff, MessageSquare, ShieldCheck, Video, Sparkles } from 'lucide-react';
+import { Lock, User, AtSign, Eye, EyeOff, CheckCheck, ShieldCheck, Video, Sparkles } from 'lucide-react';
+import ChatWaveLogo from '../ui/ChatWaveLogo';
 
 export default function AuthScreen() {
   const [isLogin, setIsLogin] = useState(true);
@@ -17,12 +24,12 @@ export default function AuthScreen() {
     e.preventDefault();
     setError('');
     setLoading(true);
-    
+
     try {
       const cleanInput = email.trim().toLowerCase();
       const authEmail = cleanInput.includes('@') ? cleanInput : `${cleanInput}@chatwave.app`;
       const chosenUsername = cleanInput.split('@')[0].replace(/[^a-z0-9_.]/g, '');
-      
+
       if (isLogin) {
         await signInWithEmailAndPassword(auth, authEmail, password);
       } else {
@@ -54,11 +61,15 @@ export default function AuthScreen() {
           lastSeen: new Date().toISOString(),
           followersCount: 0,
           followingCount: 0,
-          createdAt: new Date().toISOString()
+          createdAt: new Date().toISOString(),
         });
       }
     } catch (err: any) {
-      if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+      if (
+        err.code === 'auth/user-not-found' ||
+        err.code === 'auth/wrong-password' ||
+        err.code === 'auth/invalid-credential'
+      ) {
         setError('Invalid username or password.');
       } else if (err.code === 'auth/email-already-in-use') {
         setError('This username is already taken. Please choose another.');
@@ -72,14 +83,18 @@ export default function AuthScreen() {
     }
   };
 
+  // Preserved existing Google Authentication flow (signInWithPopup + signInWithRedirect fallback)
   const handleGoogleSignIn = async () => {
     setError('');
     setLoading(true);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err: any) {
-      console.warn("Popup sign-in encountered an issue, trying redirect fallback:", err);
-      if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
+      console.warn('Popup sign-in encountered an issue, trying redirect fallback:', err);
+      if (
+        err.code === 'auth/popup-blocked' ||
+        err.code === 'auth/operation-not-supported-in-this-environment'
+      ) {
         try {
           await signInWithRedirect(auth, googleProvider);
           return;
@@ -95,159 +110,331 @@ export default function AuthScreen() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden bg-background">
-      {/* Ambient Glowing Orbs */}
-      <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-primary/20 filter blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-secondary/15 filter blur-3xl pointer-events-none" />
-      
-      <div className="glass-panel w-full max-w-md p-6 sm:p-8 rounded-3xl relative z-10 border border-white/15 shadow-2xl">
-        <div className="text-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-primary/30 to-secondary/20 border border-primary/30 flex items-center justify-center mx-auto mb-3 shadow-lg">
-            <MessageSquare size={28} className="text-primary" />
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary tracking-tight">
-            ChatWave
-          </h1>
-          <p className="text-text-secondary mt-1 text-xs sm:text-sm">
-            Real-time messaging, stories & HD video calls.
-          </p>
-        </div>
+    <main className="h-full w-full overflow-y-auto bg-background text-text relative">
+      {/* Subtle Midnight Aurora Ambient Backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 overflow-hidden"
+      >
+        <div
+          className="absolute -top-40 -left-32 w-[540px] h-[540px] rounded-full blur-[120px] opacity-55"
+          style={{ background: 'radial-gradient(circle, rgba(121,87,255,0.38) 0%, transparent 70%)' }}
+        />
+        <div
+          className="absolute -bottom-44 -right-24 w-[520px] h-[520px] rounded-full blur-[120px] opacity-50"
+          style={{ background: 'radial-gradient(circle, rgba(50,139,255,0.32) 0%, transparent 70%)' }}
+        />
+        <div
+          className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[640px] h-[220px] rounded-full blur-[110px] opacity-25"
+          style={{ background: 'linear-gradient(90deg, rgba(64,217,255,0.28), rgba(121,87,255,0.28))' }}
+        />
+      </div>
 
-        {/* Tab Switcher */}
-        <div className="flex p-1 bg-black/30 border border-white/10 rounded-2xl mb-5">
-          <button
-            type="button"
-            onClick={() => { setIsLogin(true); setError(''); }}
-            className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${
-              isLogin 
-                ? 'bg-gradient-to-r from-primary to-secondary text-white shadow-md' 
-                : 'text-text-secondary hover:text-white'
-            }`}
-          >
-            Log In
-          </button>
-          <button
-            type="button"
-            onClick={() => { setIsLogin(false); setError(''); }}
-            className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${
-              !isLogin 
-                ? 'bg-gradient-to-r from-primary to-secondary text-white shadow-md' 
-                : 'text-text-secondary hover:text-white'
-            }`}
-          >
-            Sign Up
-          </button>
-        </div>
-
-        {/* Google Sign-in Option */}
-        <button 
-          onClick={handleGoogleSignIn}
-          disabled={loading}
-          className="w-full py-2.5 px-4 bg-white/[0.06] border border-white/15 text-text font-semibold rounded-xl hover:bg-white/10 transition-all active:scale-98 disabled:opacity-50 flex justify-center items-center gap-2.5 text-xs sm:text-sm shadow-md"
-        >
-          <svg className="w-4 h-4" viewBox="0 0 24 24">
-            <path
-              fill="#4285F4"
-              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-            />
-          </svg>
-          <span>Continue with Google</span>
-        </button>
-
-        <div className="my-5 flex items-center justify-center space-x-3">
-          <div className="h-px bg-white/10 flex-1"></div>
-          <span className="text-text-secondary text-[11px] uppercase tracking-wider font-semibold">Or with @username</span>
-          <div className="h-px bg-white/10 flex-1"></div>
-        </div>
-
-        {error && <div className="bg-red-500/10 border border-red-500/50 text-red-400 p-3 rounded-xl mb-4 text-xs">{error}</div>}
-
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          {!isLogin && (
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
-                <User size={16} />
-              </div>
-              <input 
-                type="text" 
-                placeholder="Full Name (e.g. Shrey Sharma)" 
-                value={name} 
-                onChange={(e) => setName(e.target.value)} 
-                required 
-                className="w-full pl-10 pr-4 py-2.5 bg-black/30 border border-white/15 rounded-xl focus:outline-none focus:border-primary text-text placeholder-text-secondary text-xs sm:text-sm transition-colors" 
-              />
+      <div className="relative z-10 min-h-full max-w-6xl mx-auto px-5 sm:px-8 py-8 lg:py-12 flex flex-col justify-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-14 items-center">
+          {/* Left Column: Desktop Brand Showcase */}
+          <section className="hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col space-y-8 pr-4">
+            <div className="space-y-5">
+              <ChatWaveLogo size="lg" />
+              <h1 className="font-display text-4xl xl:text-[2.85rem] font-extrabold tracking-tight leading-[1.12] text-text max-w-xl">
+                Connect, chat, and call in a quieter dark space.
+              </h1>
+              <p className="text-[15px] text-text-secondary leading-relaxed max-w-lg">
+                Real-time messaging, ephemeral 24-hour stories, voice notes, and peer-to-peer HD video calls built to feel effortless on desktop and mobile.
+              </p>
             </div>
-          )}
 
-          <div className="relative">
-            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
-              <AtSign size={16} />
-            </div>
-            <input 
-              type="text" 
-              placeholder={isLogin ? "Username or email" : "Choose username (e.g. shrey_11)"} 
-              value={email} 
-              onChange={(e) => setEmail(e.target.value.replace(/\s+/g, '').toLowerCase())} 
-              required 
-              className="w-full pl-10 pr-4 py-2.5 bg-black/30 border border-white/15 rounded-xl focus:outline-none focus:border-primary text-text placeholder-text-secondary text-xs sm:text-sm transition-colors" 
-            />
-          </div>
-
-          <div className="relative">
-            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
-              <Lock size={16} />
-            </div>
-            <input 
-              type={showPassword ? "text" : "password"} 
-              placeholder="Password (min 6 characters)" 
-              value={password} 
-              onChange={(e) => setPassword(e.target.value)} 
-              required 
-              minLength={6} 
-              className="w-full pl-10 pr-10 py-2.5 bg-black/30 border border-white/15 rounded-xl focus:outline-none focus:border-primary text-text placeholder-text-secondary text-xs sm:text-sm transition-colors" 
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute inset-y-0 right-0 pr-3 flex items-center text-text-secondary hover:text-white"
-              tabIndex={-1}
+            {/* Ambient Interface Preview Card (Illustrative) */}
+            <div
+              aria-hidden="true"
+              className="rounded-3xl bg-background-secondary/80 border border-white/[0.08] p-5 shadow-panel max-w-lg space-y-4 backdrop-blur-xl"
             >
-              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
-          </div>
+              {/* Preview Contact Header */}
+              <div className="flex items-center justify-between pb-3.5 border-b border-white/[0.07]">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full p-[2px] aurora-story-ring">
+                    <div className="w-full h-full rounded-full bg-surface-elevated flex items-center justify-center font-display font-bold text-sm text-text">
+                      M
+                    </div>
+                  </div>
+                  <div>
+                    <p className="font-display font-semibold text-sm text-text leading-tight">
+                      Midnight Aurora Workspace
+                    </p>
+                    <p className="text-xs text-emerald-400 mt-0.5">Real-time sync ready</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 text-text-secondary">
+                  <span className="w-8 h-8 rounded-full bg-white/[0.05] border border-white/[0.06] flex items-center justify-center">
+                    <Video size={14} className="text-accent" />
+                  </span>
+                </div>
+              </div>
 
-          <button 
-            type="submit" 
-            disabled={loading} 
-            className="w-full py-3 mt-2 bg-gradient-to-r from-primary to-secondary text-white font-bold rounded-xl hover:opacity-95 active:scale-98 transition-all disabled:opacity-50 flex justify-center items-center text-xs sm:text-sm shadow-lg shadow-primary/25"
-          >
-            {loading ? (
-              <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
-            ) : (
-              isLogin ? 'Log In to ChatWave' : 'Create Free Account'
-            )}
-          </button>
-        </form>
+              {/* Preview Conversation Bubbles */}
+              <div className="space-y-3 text-sm">
+                <div className="flex justify-start">
+                  <div className="aurora-bubble-in rounded-2xl rounded-bl-md px-4 py-2.5 max-w-[82%]">
+                    <p className="text-text leading-relaxed">
+                      Hey! Ready to sync on the release tonight?
+                    </p>
+                    <p className="text-[10px] font-mono tabular-nums text-text-secondary mt-1 text-right">
+                      10:12 PM
+                    </p>
+                  </div>
+                </div>
 
-        {/* Feature Footer Pills */}
-        <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-center gap-4 text-[11px] text-text-secondary">
-          <span className="flex items-center gap-1"><ShieldCheck size={13} className="text-emerald-400" /> Private</span>
-          <span className="flex items-center gap-1"><Video size={13} className="text-primary" /> HD Calls</span>
-          <span className="flex items-center gap-1"><Sparkles size={13} className="text-amber-400" /> 24h Stories</span>
+                <div className="flex justify-end">
+                  <div className="aurora-bubble-out rounded-2xl rounded-br-md px-4 py-2.5 max-w-[84%] shadow-aurora-sm">
+                    <p className="text-white leading-relaxed">
+                      Just wrapped it up. Starting an HD call in a minute.
+                    </p>
+                    <div className="flex items-center justify-end gap-1 text-[10px] font-mono tabular-nums text-white/85 mt-1">
+                      <span>10:13 PM</span>
+                      <CheckCheck size={13} className="text-[#A6F0FF]" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Clean Unboxed Feature Metadata */}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-text-secondary">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
+                Private accounts &amp; controls
+              </span>
+              <span aria-hidden="true" className="text-white/20">·</span>
+              <span className="inline-flex items-center gap-1.5">
+                <Video size={14} className="text-secondary shrink-0" />
+                Peer-to-peer HD calls
+              </span>
+              <span aria-hidden="true" className="text-white/20">·</span>
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles size={14} className="text-accent shrink-0" />
+                24-hour stories
+              </span>
+            </div>
+          </section>
+
+          {/* Right Column: Authentication Card */}
+          <section className="lg:col-span-6 xl:col-span-5 w-full max-w-md mx-auto">
+            {/* Mobile Brand Header */}
+            <div className="lg:hidden text-center mb-6 space-y-2">
+              <div className="flex justify-center">
+                <ChatWaveLogo size="lg" />
+              </div>
+              <p className="text-sm text-text-secondary">
+                Real-time messaging, stories &amp; HD video calls
+              </p>
+            </div>
+
+            <div className="aurora-panel rounded-3xl p-6 sm:p-8 border border-white/[0.09] animate-aurora-in">
+              <div className="mb-6">
+                <h2 className="font-display text-2xl font-bold text-text tracking-tight">
+                  {isLogin ? 'Welcome back' : 'Create your account'}
+                </h2>
+                <p className="text-sm text-text-secondary mt-1">
+                  {isLogin
+                    ? 'Sign in to continue your conversations on ChatWave.'
+                    : 'Join ChatWave with Google or pick a unique @username.'}
+                </p>
+              </div>
+
+              {/* Primary Google Sign-In Button (Connected to Preserved Firebase Handler) */}
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={loading}
+                className="w-full min-h-[46px] py-3 px-4 rounded-2xl bg-white/[0.10] hover:bg-white/[0.15] border border-white/[0.20] hover:border-primary/60 text-text font-display font-semibold text-sm transition-all duration-200 active:scale-[0.985] disabled:opacity-50 flex items-center justify-center gap-3 shadow-sm"
+              >
+                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                  />
+                </svg>
+                <span>Continue with Google</span>
+              </button>
+
+              {/* Divider */}
+              <div className="my-6 flex items-center gap-3">
+                <div className="h-px bg-white/[0.08] flex-1" />
+                <span className="text-xs text-text-secondary font-medium">or with username</span>
+                <div className="h-px bg-white/[0.08] flex-1" />
+              </div>
+
+              {/* Segmented Mode Switcher */}
+              <div
+                role="tablist"
+                aria-label="Authentication mode"
+                className="grid grid-cols-2 p-1 rounded-2xl bg-background/70 border border-white/[0.08] mb-5"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isLogin}
+                  onClick={() => {
+                    setIsLogin(true);
+                    setError('');
+                  }}
+                  className={`min-h-[40px] py-2 text-xs font-display font-semibold rounded-xl transition-all duration-200 ${
+                    isLogin
+                      ? 'aurora-gradient-bg text-white shadow-aurora-sm'
+                      : 'text-text-secondary hover:text-text'
+                  }`}
+                >
+                  Log In
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!isLogin}
+                  onClick={() => {
+                    setIsLogin(false);
+                    setError('');
+                  }}
+                  className={`min-h-[40px] py-2 text-xs font-display font-semibold rounded-xl transition-all duration-200 ${
+                    !isLogin
+                      ? 'aurora-gradient-bg text-white shadow-aurora-sm'
+                      : 'text-text-secondary hover:text-text'
+                  }`}
+                >
+                  Sign Up
+                </button>
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="bg-red-500/12 border border-red-500/35 text-red-300 px-3.5 py-2.5 rounded-xl mb-4 text-xs leading-relaxed"
+                >
+                  {error}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                {!isLogin && (
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="auth-fullname"
+                      className="block text-xs font-medium text-text-secondary"
+                    >
+                      Full name
+                    </label>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
+                        <User size={16} />
+                      </div>
+                      <input
+                        id="auth-fullname"
+                        type="text"
+                        placeholder="Shrey Sharma"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        required
+                        autoComplete="name"
+                        className="aurora-input w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl text-sm"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="auth-identifier"
+                    className="block text-xs font-medium text-text-secondary"
+                  >
+                    {isLogin ? 'Username or email' : 'Choose a username'}
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
+                      <AtSign size={16} />
+                    </div>
+                    <input
+                      id="auth-identifier"
+                      type="text"
+                      placeholder={isLogin ? 'shrey_11 or email' : 'shrey_11'}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value.replace(/\s+/g, '').toLowerCase())}
+                      required
+                      autoComplete="username"
+                      className="aurora-input w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="auth-password"
+                    className="block text-xs font-medium text-text-secondary"
+                  >
+                    Password
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
+                      <Lock size={16} />
+                    </div>
+                    <input
+                      id="auth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="At least 6 characters"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      minLength={6}
+                      autoComplete={isLogin ? 'current-password' : 'new-password'}
+                      className="aurora-input w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-xl text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute inset-y-0 right-0 px-3 flex items-center text-text-secondary hover:text-text transition-colors"
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="aurora-btn-primary w-full min-h-[46px] py-3 mt-1 rounded-2xl text-sm flex items-center justify-center gap-2"
+                >
+                  {loading ? (
+                    <span
+                      className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin"
+                      role="status"
+                      aria-label="Signing in"
+                    />
+                  ) : isLogin ? (
+                    'Log In to ChatWave'
+                  ) : (
+                    'Create Free Account'
+                  )}
+                </button>
+              </form>
+
+              <p className="mt-6 pt-4 border-t border-white/[0.07] text-center text-xs text-text-secondary">
+                Protected by Firebase Authentication · Real-time cloud sync
+              </p>
+            </div>
+          </section>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

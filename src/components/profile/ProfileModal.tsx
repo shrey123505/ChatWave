@@ -1,24 +1,24 @@
 import { useState, useEffect, useRef } from 'react';
-import { 
-  doc, 
-  getDoc, 
-  updateDoc, 
-  setDoc, 
-  deleteDoc, 
+import {
+  doc,
+  getDoc,
+  updateDoc,
+  setDoc,
+  deleteDoc,
   increment,
   addDoc,
-  collection 
+  collection
 } from 'firebase/firestore';
 import { db, auth } from '../../lib/firebase';
-import { 
-  X, 
-  Camera, 
-  Lock, 
-  Globe, 
-  MessageSquare, 
-  AlertCircle, 
-  UserPlus, 
-  UserCheck, 
+import {
+  X,
+  Camera,
+  Lock,
+  Globe,
+  MessageSquare,
+  AlertCircle,
+  UserPlus,
+  UserCheck,
   Settings as SettingsIcon,
   LogOut,
   Edit3,
@@ -32,6 +32,7 @@ import { formatPresence } from '../../hooks/usePresence';
 import EditProfileModal from './EditProfileModal';
 import ReportUserModal from '../chat/ReportUserModal';
 import AvatarCropModal from './AvatarCropModal';
+import UserAvatar from '../ui/UserAvatar';
 import toast from 'react-hot-toast';
 
 export default function ProfileModal({
@@ -54,17 +55,14 @@ export default function ProfileModal({
   const [loading, setLoading] = useState(!initialProfile);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  
-  // Photo Upload & Crop States
+
   const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
-  
-  // Follow / Block States
+
   const [isFollowing, setIsFollowing] = useState(false);
   const [followingLoading, setFollowingLoading] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
   const [blockLoading, setBlockLoading] = useState(false);
 
-  // Sub-modal states
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
 
@@ -81,23 +79,21 @@ export default function ProfileModal({
 
     if (!resolvedUid) {
       setLoading(false);
-      setError("No user ID provided.");
+      setError('No user ID provided.');
       return;
     }
 
     let isMounted = true;
     const fetchProfileData = async () => {
       try {
-        // 1. Fetch User Profile
         const d = await getDoc(doc(db, 'users', resolvedUid));
         if (d.exists() && isMounted) {
           setProfile({ uid: d.id, ...d.data() });
           setError(null);
         } else if (isMounted && !initialProfile) {
-          setError("User profile not found.");
+          setError('User profile not found.');
         }
 
-        // 2. If viewing another user, check if following and if blocked
         if (!isSelf && user?.uid && isMounted) {
           const followDoc = await getDoc(doc(db, 'users', resolvedUid, 'followers', user.uid));
           if (isMounted) setIsFollowing(followDoc.exists());
@@ -106,9 +102,9 @@ export default function ProfileModal({
           if (isMounted) setIsBlocked(blockDoc.exists());
         }
       } catch (err: any) {
-        console.error("Error fetching profile:", err);
+        console.error('Error fetching profile:', err);
         if (isMounted && !initialProfile) {
-          setError("Could not load profile: " + (err?.message || "Permission issue"));
+          setError('Could not load profile: ' + (err?.message || 'Permission issue'));
         }
       } finally {
         if (isMounted) setLoading(false);
@@ -116,10 +112,11 @@ export default function ProfileModal({
     };
 
     fetchProfileData();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, [resolvedUid, initialProfile, isSelf, user?.uid]);
 
-  // File Select -> Opens Circular Crop Modal
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!isSelf) return;
     const file = e.target.files?.[0];
@@ -133,31 +130,27 @@ export default function ProfileModal({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  // Save Cropped Circular Base64 Photo (Instant < 200ms save!)
   const handleSaveCroppedPhoto = async (croppedBase64: string) => {
     if (!user) return;
     setUploading(true);
     const toastId = toast.loading('Saving profile picture...');
 
     try {
-      // Direct Firestore update - superfast, zero external storage dependency
       await updateDoc(doc(db, 'users', user.uid), { photoURL: croppedBase64 });
 
-      // Update local client store (avoids Firebase Auth 2048-char HTTP URL limit error)
       setUser({ ...user, photoURL: croppedBase64 } as any);
       setUserProfile({ ...userProfile, photoURL: croppedBase64 });
 
       setProfile((prev: any) => ({ ...prev, photoURL: croppedBase64 }));
       toast.success('Profile picture updated!', { id: toastId });
     } catch (err: any) {
-      console.error("Failed to save profile picture:", err);
+      console.error('Failed to save profile picture:', err);
       toast.error('Failed to update picture: ' + err.message, { id: toastId });
     } finally {
       setUploading(false);
     }
   };
 
-  // Follow / Unfollow
   const handleToggleFollow = async () => {
     if (!user || !resolvedUid || isSelf || followingLoading) return;
     setFollowingLoading(true);
@@ -179,7 +172,6 @@ export default function ProfileModal({
         await updateDoc(doc(db, 'users', resolvedUid), { followersCount: increment(1) });
         await updateDoc(doc(db, 'users', user.uid), { followingCount: increment(1) });
 
-        // Dispatch follow notification to inbox
         await addDoc(collection(db, 'users', resolvedUid, 'inbox'), {
           type: 'follow',
           senderId: user.uid,
@@ -198,19 +190,18 @@ export default function ProfileModal({
         toast(`Unfollowed @${profile?.username || 'user'}`);
       }
     } catch (err: any) {
-      console.error("Follow action failed:", err);
+      console.error('Follow action failed:', err);
       setIsFollowing(!newFollowingState);
       setProfile((prev: any) => ({
         ...prev,
         followersCount: Math.max(0, (prev?.followersCount || 0) + (!newFollowingState ? 1 : -1))
       }));
-      toast.error("Failed to update follow status: " + err.message);
+      toast.error('Failed to update follow status: ' + err.message);
     } finally {
       setFollowingLoading(false);
     }
   };
 
-  // Block / Unblock User
   const handleToggleBlock = async () => {
     if (!user || !resolvedUid || isSelf || blockLoading) return;
     setBlockLoading(true);
@@ -229,13 +220,12 @@ export default function ProfileModal({
       }
     } catch (err: any) {
       setIsBlocked(!newBlockedState);
-      toast.error("Failed to update block status: " + err.message);
+      toast.error('Failed to update block status: ' + err.message);
     } finally {
       setBlockLoading(false);
     }
   };
 
-  // Privacy: Private Account
   const togglePrivacy = async () => {
     if (!isSelf || !user || !profile) return;
     const newPrivacy = !profile.isPrivate;
@@ -243,21 +233,20 @@ export default function ProfileModal({
     try {
       await updateDoc(doc(db, 'users', user.uid), { isPrivate: newPrivacy });
       toast.success(`Profile is now ${newPrivacy ? 'Private' : 'Public'}`);
-    } catch (err) {
+    } catch {
       setProfile((prev: any) => ({ ...prev, isPrivate: !newPrivacy }));
       toast.error('Failed to update privacy setting.');
     }
   };
 
-  // Privacy: Hide Last Seen
   const toggleHideLastSeen = async () => {
     if (!isSelf || !user || !profile) return;
     const newHide = !profile.hideLastSeen;
     setProfile((prev: any) => ({ ...prev, hideLastSeen: newHide }));
     try {
       await updateDoc(doc(db, 'users', user.uid), { hideLastSeen: newHide });
-      toast.success(newHide ? "Last seen is now hidden" : "Last seen is now visible");
-    } catch (err) {
+      toast.success(newHide ? 'Last seen is now hidden' : 'Last seen is now visible');
+    } catch {
       setProfile((prev: any) => ({ ...prev, hideLastSeen: !newHide }));
       toast.error('Failed to update setting.');
     }
@@ -266,179 +255,218 @@ export default function ProfileModal({
   const presenceText = formatPresence(profile?.isOnline, profile?.lastSeen, profile?.hideLastSeen);
 
   const content = (
-    <div className={`glass-panel w-full ${embedded ? 'h-full max-w-full rounded-none border-none bg-transparent' : 'max-w-md rounded-2xl border border-white/20 bg-surface/90 shadow-2xl'} overflow-y-auto flex flex-col relative text-text`}>
-      
+    <div
+      className={`w-full ${
+        embedded
+          ? 'h-full max-w-full bg-background-secondary/40'
+          : 'aurora-panel max-w-md rounded-3xl max-h-[90vh] animate-aurora-scale-in'
+      } overflow-y-auto flex flex-col relative text-text`}
+    >
       {/* Top Header Actions */}
-      <div className="flex justify-between items-center p-4 border-b border-white/10 bg-black/20 flex-shrink-0">
-        <h3 className="font-bold text-lg flex items-center gap-2">
+      <div className="flex justify-between items-center px-5 py-4 border-b border-white/[0.08] bg-background-secondary/70 shrink-0">
+        <h3 className="font-display font-bold text-base sm:text-lg text-text truncate">
           {isSelf ? 'My Profile' : `@${profile?.username || 'User'}`}
         </h3>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {isSelf && onOpenSettings && (
             <button
+              type="button"
               onClick={onOpenSettings}
-              className="p-2 rounded-full hover:bg-white/10 text-text-secondary hover:text-white transition-colors"
+              aria-label="Open settings"
+              className="w-9 h-9 rounded-xl hover:bg-white/[0.08] text-text-secondary hover:text-text flex items-center justify-center transition-colors"
               title="Settings"
             >
-              <SettingsIcon size={20} />
+              <SettingsIcon size={18} />
             </button>
           )}
           {isSelf && (
             <button
+              type="button"
               onClick={() => auth.signOut()}
-              className="p-2 rounded-full hover:bg-red-500/20 text-red-400 transition-colors"
-              title="Logout"
+              aria-label="Sign out"
+              className="w-9 h-9 rounded-xl hover:bg-red-500/15 text-red-400 flex items-center justify-center transition-colors"
+              title="Sign Out"
             >
-              <LogOut size={20} />
+              <LogOut size={18} />
             </button>
           )}
           {!embedded && onClose && (
-            <button 
-              onClick={onClose} 
-              className="p-2 rounded-full hover:bg-white/20 transition-colors bg-black/40 text-white"
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close profile"
+              className="w-9 h-9 rounded-xl hover:bg-white/[0.08] text-text-secondary hover:text-text flex items-center justify-center transition-colors"
               title="Close"
             >
-              <X size={20} />
+              <X size={18} />
             </button>
           )}
         </div>
       </div>
 
       {loading ? (
-        <div className="p-12 flex flex-col items-center justify-center gap-4 text-center">
-          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-primary"></div>
-          <p className="text-text-secondary text-sm">Loading profile details...</p>
+        <div className="p-12 flex flex-col items-center justify-center gap-3 text-center">
+          <div className="animate-spin rounded-full h-9 w-9 border-2 border-primary border-t-transparent" />
+          <p className="text-text-secondary text-sm">Loading profile...</p>
         </div>
       ) : error ? (
         <div className="p-8 flex flex-col items-center justify-center gap-4 text-center">
-          <AlertCircle size={48} className="text-red-400" />
-          <p className="text-red-300 font-medium">{error}</p>
+          <AlertCircle size={40} className="text-red-400" />
+          <p className="text-red-300 font-medium text-sm">{error}</p>
           {!embedded && onClose && (
-            <button 
+            <button
+              type="button"
               onClick={onClose}
-              className="mt-2 px-6 py-2 bg-white/10 hover:bg-white/20 rounded-xl text-sm"
+              className="mt-1 px-5 py-2.5 bg-white/[0.08] hover:bg-white/[0.14] rounded-xl text-xs font-semibold text-text transition-colors"
             >
               Go Back
             </button>
           )}
         </div>
       ) : (
-        <div className="p-6 md:p-8 flex flex-col items-center flex-1">
+        <div className="p-6 sm:p-7 flex flex-col items-center flex-1">
           {/* Avatar with Camera Overlay */}
-          <div 
-            className={`relative group mb-3 ${isSelf ? 'cursor-pointer' : ''}`} 
-            onClick={() => isSelf && fileInputRef.current?.click()}
-          >
-            <div className="w-28 h-28 md:w-32 md:h-32 rounded-full border-4 border-primary/60 shadow-xl overflow-hidden bg-surface flex items-center justify-center">
-              {profile?.photoURL ? (
-                <img src={profile.photoURL} alt="Profile" className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-4xl md:text-5xl text-primary font-bold">
-                  {(profile?.name || profile?.username || 'U').charAt(0).toUpperCase()}
-                </span>
-              )}
-            </div>
-            {isSelf && (
-              <>
-                <div className="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                  <Camera size={26} className="text-white" />
-                </div>
-                <input 
-                  type="file" 
-                  ref={fileInputRef} 
-                  onChange={handleFileSelect} 
-                  accept="image/*" 
-                  className="hidden" 
-                  disabled={uploading} 
+          <div className="relative mb-3">
+            {isSelf ? (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+                aria-label="Change profile photo"
+                className="relative group rounded-full focus-visible:outline-none"
+              >
+                <UserAvatar
+                  src={profile?.photoURL}
+                  name={profile?.name || profile?.username}
+                  size="xl"
+                  ring="aurora"
+                  isOnline={Boolean(profile?.isOnline)}
                 />
-              </>
+                <div className="absolute inset-0 bg-background/60 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Camera size={24} className="text-white" />
+                </div>
+              </button>
+            ) : (
+              <UserAvatar
+                src={profile?.photoURL}
+                name={profile?.name || profile?.username}
+                size="xl"
+                ring="aurora"
+                isOnline={Boolean(profile?.isOnline)}
+              />
+            )}
+            {isSelf && (
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileSelect}
+                accept="image/*"
+                className="hidden"
+                disabled={uploading}
+              />
             )}
           </div>
 
           {/* Name, Username & Presence */}
-          <h2 className="text-2xl md:text-3xl font-bold mt-1 text-center">{profile?.name || 'Unnamed User'}</h2>
+          <h2 className="font-display text-xl sm:text-2xl font-bold mt-1 text-center tracking-tight text-text">
+            {profile?.name || 'Unnamed User'}
+          </h2>
           <p className="text-text-secondary text-sm mt-0.5">@{profile?.username || 'user'}</p>
-          
+
           {presenceText && (
-            <p className="text-xs text-emerald-400 mt-1 font-medium flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-full">
-              {presenceText}
+            <p
+              className={`text-xs mt-1.5 font-medium flex items-center gap-1.5 ${
+                profile?.isOnline ? 'text-emerald-400' : 'text-text-secondary'
+              }`}
+            >
+              {profile?.isOnline && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />}
+              <span>{presenceText}</span>
             </p>
           )}
 
           {/* Bio Section */}
           {profile?.bio ? (
-            <p className="text-xs sm:text-sm text-text-secondary text-center mt-3 max-w-xs italic bg-white/5 border border-white/5 px-4 py-2 rounded-xl">
-              "{profile.bio}"
+            <p className="text-xs sm:text-sm text-text-secondary text-center mt-3.5 max-w-xs leading-relaxed bg-surface/60 border border-white/[0.06] px-4 py-2.5 rounded-2xl">
+              {profile.bio}
             </p>
           ) : isSelf ? (
             <button
+              type="button"
               onClick={() => setShowEditProfile(true)}
-              className="text-xs text-primary hover:underline mt-2 flex items-center gap-1"
+              className="text-xs text-accent hover:text-primary mt-2.5 flex items-center gap-1 font-medium transition-colors"
             >
               <Edit3 size={12} /> Add a bio
             </button>
           ) : null}
-          
-          {/* Instagram Style Stats (Followers / Following) */}
-          <div className="flex gap-8 md:gap-12 mt-5 w-full justify-center border-y border-white/10 py-3 bg-white/5 rounded-xl">
-            <div className="text-center">
-              <p className="text-xl md:text-2xl font-bold text-primary">{profile?.followersCount || 0}</p>
-              <p className="text-xs text-text-secondary font-medium uppercase tracking-wider">Followers</p>
+
+          {/* Stats (Followers / Following) */}
+          <div className="grid grid-cols-2 divide-x divide-white/[0.08] mt-5 w-full bg-surface/60 border border-white/[0.08] py-3.5 rounded-2xl">
+            <div className="text-center px-3">
+              <p className="text-xl sm:text-2xl font-display font-bold text-text tabular-nums">
+                {profile?.followersCount || 0}
+              </p>
+              <p className="text-[11px] text-text-secondary font-medium uppercase tracking-wider mt-0.5">
+                Followers
+              </p>
             </div>
-            <div className="text-center">
-              <p className="text-xl md:text-2xl font-bold text-primary">{profile?.followingCount || 0}</p>
-              <p className="text-xs text-text-secondary font-medium uppercase tracking-wider">Following</p>
+            <div className="text-center px-3">
+              <p className="text-xl sm:text-2xl font-display font-bold text-text tabular-nums">
+                {profile?.followingCount || 0}
+              </p>
+              <p className="text-[11px] text-text-secondary font-medium uppercase tracking-wider mt-0.5">
+                Following
+              </p>
             </div>
           </div>
 
           {/* Action Buttons for Other Users */}
           {!isSelf && (
             <div className="w-full mt-5 space-y-3">
-              <div className="flex gap-3">
-                {/* Follow / Following Button */}
+              <div className="flex gap-2.5">
                 <button
+                  type="button"
                   onClick={handleToggleFollow}
                   disabled={followingLoading}
-                  className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all shadow-md active:scale-98 ${
+                  className={`flex-1 min-h-[44px] py-2.5 px-4 rounded-xl font-semibold text-sm flex justify-center items-center gap-2 transition-all active:scale-95 ${
                     isFollowing
-                      ? 'bg-white/15 hover:bg-white/20 text-white border border-white/20'
-                      : 'bg-primary hover:bg-primary/90 text-white'
+                      ? 'bg-surface-elevated hover:bg-white/[0.12] text-text border border-white/[0.12]'
+                      : 'aurora-btn-primary'
                   }`}
                 >
                   {isFollowing ? (
                     <>
-                      <UserCheck size={18} />
+                      <UserCheck size={17} />
                       Following
                     </>
                   ) : (
                     <>
-                      <UserPlus size={18} />
+                      <UserPlus size={17} />
                       Follow
                     </>
                   )}
                 </button>
 
-                {/* Message / Chat Button */}
                 {onStartChat && (
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => onStartChat(profile)}
-                    className="flex-1 py-3 px-4 bg-gradient-to-r from-primary to-secondary text-white font-bold rounded-xl flex justify-center items-center gap-2 hover:opacity-95 active:scale-98 transition-all shadow-lg text-sm"
+                    className="flex-1 min-h-[44px] py-2.5 px-4 aurora-btn-primary rounded-xl font-semibold text-sm flex justify-center items-center gap-2"
                   >
-                    <MessageSquare size={18} />
+                    <MessageSquare size={17} />
                     Message
                   </button>
                 )}
               </div>
 
-              {/* Block and Report Buttons */}
-              <div className="flex gap-2 pt-2 border-t border-white/10">
+              <div className="flex gap-2 pt-3 border-t border-white/[0.08]">
                 <button
+                  type="button"
                   onClick={handleToggleBlock}
                   disabled={blockLoading}
-                  className={`flex-1 py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                    isBlocked 
-                      ? 'bg-red-500/20 text-red-400 border-red-500/40' 
-                      : 'border-white/10 hover:border-red-400/40 text-text-secondary hover:text-red-400'
+                  className={`flex-1 min-h-[40px] py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    isBlocked
+                      ? 'bg-red-500/15 text-red-400 border-red-500/35'
+                      : 'border-white/[0.08] bg-surface/40 hover:border-red-400/40 text-text-secondary hover:text-red-400'
                   }`}
                 >
                   <Ban size={14} />
@@ -446,8 +474,9 @@ export default function ProfileModal({
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => setShowReportModal(true)}
-                  className="flex-1 py-2 px-3 rounded-xl border border-white/10 hover:border-amber-400/40 text-text-secondary hover:text-amber-400 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                  className="flex-1 min-h-[40px] py-2 px-3 rounded-xl border border-white/[0.08] bg-surface/40 hover:border-amber-400/40 text-text-secondary hover:text-amber-400 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <AlertTriangle size={14} />
                   Report User
@@ -459,62 +488,73 @@ export default function ProfileModal({
           {/* Own Profile: Edit Profile & Privacy Settings */}
           {isSelf && (
             <div className="w-full mt-5 space-y-3">
-              {/* Edit Profile Button */}
               <button
+                type="button"
                 onClick={() => setShowEditProfile(true)}
-                className="w-full py-2.5 px-4 bg-white/10 hover:bg-white/15 rounded-xl border border-white/15 text-sm font-semibold flex items-center justify-center gap-2 transition-colors active:scale-98 shadow-sm"
+                className="w-full min-h-[44px] py-2.5 px-4 aurora-btn-primary rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
               >
                 <Edit3 size={16} />
                 Edit Profile
               </button>
 
               {/* Privacy: Private Account Toggle */}
-              <div className="p-3.5 bg-surface/50 rounded-xl border border-white/5 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  {profile?.isPrivate ? <Lock size={18} className="text-primary" /> : <Globe size={18} className="text-primary" />}
-                  <div>
-                    <p className="font-semibold text-xs">Private Account</p>
-                    <p className="text-[10px] text-text-secondary">Only followers can see profile info.</p>
+              <div className="p-3.5 bg-surface/60 rounded-2xl border border-white/[0.07] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 text-primary flex items-center justify-center shrink-0">
+                    {profile?.isPrivate ? <Lock size={16} /> : <Globe size={16} />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-xs text-text">Private Account</p>
+                    <p className="text-[11px] text-text-secondary">
+                      Only followers can see profile info.
+                    </p>
                   </div>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input 
-                    type="checkbox" 
-                    checked={profile?.isPrivate || false} 
-                    onChange={togglePrivacy} 
-                    className="sr-only peer" 
+                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    aria-label="Private Account"
+                    checked={profile?.isPrivate || false}
+                    onChange={togglePrivacy}
+                    className="sr-only peer"
                   />
-                  <div className="w-9 h-5 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                  <div className="w-10 h-5.5 bg-white/15 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary" />
                 </label>
               </div>
 
               {/* Privacy: Hide Last Seen Toggle */}
-              <div className="p-3.5 bg-surface/50 rounded-xl border border-white/5 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  {profile?.hideLastSeen ? <EyeOff size={18} className="text-primary" /> : <Eye size={18} className="text-primary" />}
-                  <div>
-                    <p className="font-semibold text-xs">Hide Last Seen</p>
-                    <p className="text-[10px] text-text-secondary">Don't show when you were last active.</p>
+              <div className="p-3.5 bg-surface/60 rounded-2xl border border-white/[0.07] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-secondary/15 border border-secondary/25 text-secondary flex items-center justify-center shrink-0">
+                    {profile?.hideLastSeen ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-xs text-text">Hide Last Seen</p>
+                    <p className="text-[11px] text-text-secondary">
+                      Hide when you were last active.
+                    </p>
                   </div>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input 
-                    type="checkbox" 
-                    checked={profile?.hideLastSeen || false} 
-                    onChange={toggleHideLastSeen} 
-                    className="sr-only peer" 
+                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    aria-label="Hide Last Seen"
+                    checked={profile?.hideLastSeen || false}
+                    onChange={toggleHideLastSeen}
+                    className="sr-only peer"
                   />
-                  <div className="w-9 h-5 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                  <div className="w-10 h-5.5 bg-white/15 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary" />
                 </label>
               </div>
 
               {onOpenSettings && (
                 <button
+                  type="button"
                   onClick={onOpenSettings}
-                  className="w-full py-2.5 px-4 bg-white/5 hover:bg-white/10 rounded-xl border border-white/10 text-xs font-semibold flex items-center justify-center gap-2 transition-colors text-text-secondary hover:text-white"
+                  className="w-full min-h-[44px] py-2.5 px-4 bg-surface/60 hover:bg-surface-elevated rounded-xl border border-white/[0.08] text-xs font-semibold flex items-center justify-center gap-2 transition-colors text-text-secondary hover:text-text"
                 >
-                  <SettingsIcon size={15} />
-                  Themes & QR Code
+                  <SettingsIcon size={15} className="text-primary" />
+                  Themes & Connect QR Code
                 </button>
               )}
             </div>
@@ -522,7 +562,6 @@ export default function ProfileModal({
         </div>
       )}
 
-      {/* Edit Profile Sub-modal */}
       {showEditProfile && (
         <EditProfileModal
           profile={profile}
@@ -531,7 +570,6 @@ export default function ProfileModal({
         />
       )}
 
-      {/* Report User Sub-modal */}
       {showReportModal && (
         <ReportUserModal
           targetUser={profile}
@@ -539,7 +577,6 @@ export default function ProfileModal({
         />
       )}
 
-      {/* Avatar Circular Crop Modal */}
       {cropImageSrc && (
         <AvatarCropModal
           imageSrc={cropImageSrc}
@@ -555,7 +592,12 @@ export default function ProfileModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={isSelf ? 'My Profile' : `${profile?.name || 'User'} Profile`}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#050814]/80 backdrop-blur-lg"
+    >
       {content}
     </div>
   );
