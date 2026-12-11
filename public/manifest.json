@@ -1,0 +1,25 @@
+{
+  "name": "ChatWave - Midnight Aurora Messenger",
+  "short_name": "ChatWave",
+  "description": "Next-generation real-time social messaging platform with voice notes, 24h stories, and HD peer-to-peer video calls.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070B18",
+  "theme_color": "#070B18",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

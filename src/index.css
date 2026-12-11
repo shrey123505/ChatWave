@@ -1,0 +1,294 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root,
+  .theme-default {
+    /* Flagship Midnight Aurora Design Tokens */
+    --color-primary: #7957FF; /* Electric Violet */
+    --color-secondary: #328BFF; /* Aurora Blue */
+    --color-accent: #40D9FF; /* Aurora Cyan */
+    --color-background: #070B18; /* Primary Deep Midnight */
+    --color-background-secondary: #0D1326; /* Secondary Midnight Panel */
+    --color-surface: #121B32; /* Elevated Surface */
+    --color-surface-elevated: #172340; /* Hover / Selected Surface */
+    --color-text: #F5F7FF; /* Crisp Ice White */
+    --color-text-secondary: #9BA8C7; /* Muted Celestial Slate */
+    --ambient-glow-1: rgba(121, 87, 255, 0.16);
+    --ambient-glow-2: rgba(50, 139, 255, 0.12);
+    --ambient-glow-3: rgba(64, 217, 255, 0.06);
+  }
+
+  .theme-aurora {
+    --color-primary: #06B6D4;
+    --color-secondary: #34D399;
+    --color-accent: #67E8F9;
+    --color-background: #050E13;
+    --color-background-secondary: #0A1820;
+    --color-surface: #0F232D;
+    --color-surface-elevated: #152F3C;
+    --color-text: #ECFEFF;
+    --color-text-secondary: #8AB0BE;
+    --ambient-glow-1: rgba(6, 182, 212, 0.16);
+    --ambient-glow-2: rgba(52, 211, 153, 0.12);
+    --ambient-glow-3: rgba(103, 232, 249, 0.06);
+  }
+
+  .theme-blue {
+    --color-primary: #3B82F6;
+    --color-secondary: #38BDF8;
+    --color-accent: #7DD3FC;
+    --color-background: #060C1A;
+    --color-background-secondary: #0B152A;
+    --color-surface: #111F3B;
+    --color-surface-elevated: #182A4D;
+    --color-text: #F0F7FF;
+    --color-text-secondary: #8FA8CC;
+    --ambient-glow-1: rgba(59, 130, 246, 0.17);
+    --ambient-glow-2: rgba(56, 189, 248, 0.11);
+    --ambient-glow-3: rgba(125, 211, 252, 0.06);
+  }
+
+  .theme-rose {
+    --color-primary: #F43F5E;
+    --color-secondary: #FB923C;
+    --color-accent: #FDA4AF;
+    --color-background: #10070D;
+    --color-background-secondary: #1A0C15;
+    --color-surface: #25121E;
+    --color-surface-elevated: #311828;
+    --color-text: #FFF1F2;
+    --color-text-secondary: #C095A3;
+    --ambient-glow-1: rgba(244, 63, 94, 0.16);
+    --ambient-glow-2: rgba(251, 146, 60, 0.10);
+    --ambient-glow-3: rgba(253, 164, 175, 0.06);
+  }
+
+  .theme-emerald {
+    --color-primary: #10B981;
+    --color-secondary: #34D399;
+    --color-accent: #A7F3D0;
+    --color-background: #05100C;
+    --color-background-secondary: #0A1A14;
+    --color-surface: #0F261E;
+    --color-surface-elevated: #153328;
+    --color-text: #ECFDF5;
+    --color-text-secondary: #8AB5A4;
+    --ambient-glow-1: rgba(16, 185, 129, 0.16);
+    --ambient-glow-2: rgba(52, 211, 153, 0.10);
+    --ambient-glow-3: rgba(167, 243, 208, 0.05);
+  }
+
+  .theme-amoled {
+    --color-primary: #F59E0B;
+    --color-secondary: #FBBF24;
+    --color-accent: #FDE68A;
+    --color-background: #000000;
+    --color-background-secondary: #0A0A0D;
+    --color-surface: #121217;
+    --color-surface-elevated: #1A1A22;
+    --color-text: #FAFAFA;
+    --color-text-secondary: #A1A1AA;
+    --ambient-glow-1: rgba(245, 158, 11, 0.13);
+    --ambient-glow-2: rgba(251, 191, 36, 0.07);
+    --ambient-glow-3: rgba(253, 230, 138, 0.04);
+  }
+
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    width: 100%;
+    position: fixed;
+    inset: 0;
+  }
+
+  #root {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--app-offset-top, 0px);
+    height: var(--app-height, 100dvh);
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: 0.005em;
+    @apply bg-background text-text antialiased;
+    background-image:
+      radial-gradient(ellipse 65% 55% at 12% -8%, var(--ambient-glow-1) 0%, transparent 60%),
+      radial-gradient(ellipse 55% 50% at 88% 108%, var(--ambient-glow-2) 0%, transparent 58%),
+      radial-gradient(ellipse 40% 35% at 52% 0%, var(--ambient-glow-3) 0%, transparent 55%);
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    text-wrap: balance;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .aurora-panel {
+    background-color: color-mix(in srgb, var(--color-background-secondary) 90%, transparent);
+    @apply backdrop-blur-2xl border border-white/[0.08] shadow-panel;
+  }
+
+  .glass-panel {
+    background-color: color-mix(in srgb, var(--color-background-secondary) 92%, transparent);
+    @apply backdrop-blur-2xl border border-white/[0.09] shadow-panel;
+  }
+
+  .glass-card {
+    background-color: color-mix(in srgb, var(--color-surface) 82%, transparent);
+    @apply backdrop-blur-xl border border-white/[0.08] shadow-lg;
+  }
+
+  .aurora-gradient-bg {
+    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
+  }
+
+  .aurora-bubble-out {
+    background: linear-gradient(135deg, var(--color-primary) 0%, color-mix(in srgb, var(--color-primary) 45%, var(--color-secondary)) 55%, var(--color-secondary) 100%);
+  }
+
+  .aurora-bubble-in {
+    background-color: color-mix(in srgb, var(--color-surface) 92%, transparent);
+    @apply border border-white/[0.08];
+  }
+
+  .aurora-story-ring {
+    background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-secondary) 48%, var(--color-primary) 100%);
+  }
+
+  .aurora-input {
+    background-color: color-mix(in srgb, var(--color-background) 62%, var(--color-surface));
+    @apply rounded-xl border border-white/[0.09] text-text transition-all duration-200;
+  }
+
+  .aurora-input::placeholder {
+    color: color-mix(in srgb, var(--color-text-secondary) 65%, transparent);
+  }
+
+  .aurora-input:focus {
+    border-color: color-mix(in srgb, var(--color-primary) 65%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 16%, transparent);
+    outline: none;
+  }
+
+  .aurora-btn-primary {
+    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
+    @apply text-white font-display font-semibold shadow-aurora-sm transition-all duration-200 hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+}
+
+/* Mobile Safe Area Support */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+/* Hide scrollbar for stories and horizontal lists */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle Aurora Scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(155, 168, 199, 0.18);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(155, 168, 199, 0.34);
+}
+
+/* Micro-Interaction Keyframes */
+@keyframes auroraFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes auroraScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes waveBar {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-aurora-up,
+.animate-aurora-fade-up {
+  animation: auroraFadeUp 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-aurora-in,
+.animate-aurora-scale-in {
+  animation: auroraScaleIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-wave-bar {
+  animation: waveBar 1.1s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
